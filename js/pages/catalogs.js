@@ -484,7 +484,13 @@
     }
 
     /** CatalogController::validated — money and number boxes normalised first ($request->merge). */
-    function validated(mod, input) {
+    /** json_encode() of a Carbon date: midnight in Asia/Tashkent written in UTC. */
+    function utcMidnight(day) {
+        var p = day.split('-');
+        return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2], -5)).toISOString().replace(/\.\d+Z$/, '.000000Z');
+    }
+
+    function validated(mod, input, log) {
         var fields = mod.fields();
         fields.forEach(function (f) {
             if ((f[2] === 'money' || f[2] === 'number') && Object.prototype.hasOwnProperty.call(input, f[0])) input[f[0]] = FV.NumberInput.normalize(input[f[0]]);
@@ -492,6 +498,7 @@
         var labels = {};
         fields.forEach(function (f) { labels[f[0]] = f[1]; });
         var data = FV.validate(input, mod.rules(), labels);
+        var raw = Object.assign({}, data);
         // What the database keeps: integers and the decimal casts as numbers.
         Object.keys(data).forEach(function (k) {
             if (data[k] === null || data[k] === undefined) return;
@@ -499,6 +506,20 @@
             else if (mod.decimals.indexOf(k) >= 0) data[k] = Number(data[k]);
             else if (k === 'price_date') data[k] = FV.date.day(data[k]);
         });
+        if (log) {
+            // Model::getChanges() keeps the value as set (a date as "Y-m-d H:i:s"); getOriginal() casts it.
+            log.fn = function (changes) {
+                Object.keys(changes).forEach(function (k) {
+                    var c = changes[k];
+                    if (mod.decimals.indexOf(k) >= 0) c.old = decimal(c.old);
+                    else if (k === 'price_date') c.old = c.old ? utcMidnight(FV.date.day(c.old)) : null;
+                    if (Object.prototype.hasOwnProperty.call(raw, k)) {
+                        c['new'] = raw[k];
+                        if (k === 'price_date' && raw[k]) c['new'] = FV.date.day(raw[k]) + ' 00:00:00';
+                    }
+                });
+            };
+        }
         return data;
     }
 
@@ -569,7 +590,8 @@
         FV.on('PUT', mod.routeName('update'), function (p, input) {
             FV.authorize('manage-catalogs');
             var item = find(mod, p.id);
-            DB.update(mod.table, item, validated(mod, input));
+            var log = {};
+            DB.update(mod.table, item, validated(mod, input, log), { log: function (c) { log.fn(c); } });
             return FV.redirect(FV.route(mod.routeName('index'))).with('status', __('Changes saved.'));
         });
         FV.on('DELETE', mod.routeName('destroy'), function (p) {

@@ -229,6 +229,8 @@
         if (h && h.saving) h.saving(row, original);
         var changes = changesOf(original, row, t);
         var dirty = Object.keys(changes).length > 0;
+        // The log keeps getOriginal() (cast) and the attribute as it was set (raw input).
+        if (dirty && opts.log) opts.log(changes, original);
         if (dirty && !opts.quiet) row.updated_at = FV.date.now();
         if (dirty && !opts.quiet && LOGGED.indexOf(t) >= 0 && !DB.muted) FV.Activity.record('updated', t, row, changes);
         if (!opts.noSave) DB.save();
@@ -600,7 +602,8 @@
                 changes: changes || null,
                 ip_address: '127.0.0.1',
                 user_agent: navigator.userAgent.slice(0, 255),
-                url: (FV.request ? 'GET ' + FV.request.full.replace(/^#/, '') : '').slice(0, 500),
+                // $request->method().' '.$request->getRequestUri()
+                url: (FV.requestLine || (FV.request ? 'GET ' + FV.request.full.replace(/^#/, '') : '')).slice(0, 500),
                 organization_id: FV.Tenant.id() || (user ? user.organization_id || null : null),
                 prev_hash: prev
             };
@@ -610,12 +613,13 @@
             DB.save();
             return a;
         },
-        viewedRecently: {},
+        /** Activity::recordView — once in 30 minutes per person and record (Cache::add, kept with the data). */
         recordView: function (table, row) {
-            var u = FV.Auth.user(), key = (u ? u.id : 0) + ':' + table + ':' + row.id;
-            var last = FV.Activity.viewedRecently[key];
-            if (last && Date.now() - last < 30 * 60000) return;
-            FV.Activity.viewedRecently[key] = Date.now();
+            var u = FV.Auth.user(), key = 'audit:view:' + (u ? u.id : '') + ':' + (MORPH[table] || table) + ':' + row.id;
+            var cache = DB.data.cache = DB.data.cache || {}, now = Date.now();
+            if (cache[key] && now - cache[key] < 30 * 60000) return;
+            Object.keys(cache).forEach(function (k) { if (k.indexOf('audit:view:') === 0 && now - cache[k] >= 30 * 60000) delete cache[k]; });
+            cache[key] = now;
             FV.Activity.record('viewed', table, row);
         },
         eventLabel: function (e) {
@@ -636,6 +640,8 @@
             var u = a.user_id ? DB.find('users', a.user_id) : null;
             if (u) return u.name;
             if (a.user_email) return a.user_email;
+            if (a.category === 'system') return FV.__('System');
+            if (a.url && a.url !== 'console' && String(a.url).indexOf(' /admin') < 0) return FV.__('Website visitor');
             return FV.__('System');
         },
         subjectText: function (a) { return a.subject_type === null ? FV.__(a.subject_label || '') : String(a.subject_label || ''); },

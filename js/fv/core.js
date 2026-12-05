@@ -402,11 +402,13 @@
     };
 
     /** SQLite LIKE '%term%': % and _ are wildcards, only ASCII letters ignore case. */
-    FV.sqlLike = function (value, term) {
+    FV.sqlLike = function (value, term) { return FV.sqlLikePattern(value, '%' + term + '%'); };
+    /** value LIKE pattern: the whole value must match. */
+    FV.sqlLikePattern = function (value, pattern) {
         if (value === null || value === undefined) return false;
         function low(s) { return String(s).replace(/[A-Z]/g, function (c) { return c.toLowerCase(); }); }
-        var re = low(term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '[\\s\\S]*').replace(/_/g, '[\\s\\S]');
-        return new RegExp(re).test(low(value));
+        var re = low(pattern).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '[\\s\\S]*').replace(/_/g, '[\\s\\S]');
+        return new RegExp('^' + re + '$').test(low(value));
     };
 
     /** ORDER BY a, b … of SQLite: NULL first, strings in binary order, numbers by value; ties keep their order. */

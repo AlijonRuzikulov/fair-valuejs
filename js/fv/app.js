@@ -544,6 +544,7 @@
         if (!force && !pendingForce && page === lastPage) return; // a section of the same page (#survey): admin.js unfolds it
         pendingForce = false;
         FV.request.set(page);
+        FV.requestLine = 'GET ' + FV.request.full.replace(/^#/, '');
         FV._input = null;
         FV._forcedLocale = null;
         FV.current = { flash: flashNext, errors: flashNext.errors || {}, old: flashNext.old || null };
@@ -692,6 +693,8 @@
     };
 
     function dispatch(method, path, query, input, form, submitter) {
+        var qs = FV.buildQuery ? FV.buildQuery(query) : '';
+        FV.requestLine = method + ' ' + path + (qs ? '?' + qs : '');
         var m = match(method, path);
         if (!m) { showError(404); return; }
         if (m.route.opts.auth !== false && !FV.Auth.check()) { FV.go(FV.route('login')); return; }
