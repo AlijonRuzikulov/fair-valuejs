@@ -136,9 +136,45 @@
 
     DB.hooks = {};   // table → { creating(row), saving(row, original) }
 
-    function changesOf(original, row) {
+    /** The columns of the tables in the order of the database (PRAGMA table_info of the original). */
+    DB.COLUMNS = {
+        activities: "id user_id event subject_type subject_id subject_label changes ip_address created_at category user_email user_agent url prev_hash hash organization_id",
+        analogs: "id object_type object_id status source url title price currency usd_rate price_uzs area rooms floor floors_total location condition listed_at adjustments included note created_by created_at updated_at wall_material image_url photo_path communications",
+        assets: "id name category inventory_number manufacturer model serial_number year_made quantity unit condition region_id district_id address purpose approaches value_cost value_comparative value_income market_value valuation_date inspection_date contract_number contract_date service_fee report_number verify_code status completed_at appraiser_id created_by notes created_at updated_at deleted_at paid_amount property_type ownership_form organization_id",
+        attachments: "id attachable_type attachable_id name path mime size uploaded_by created_at updated_at kind",
+        car_models: "id brand model category body_type years labor_rate notes created_at updated_at",
+        client_object: "id client_id object_type object_id role created_at updated_at",
+        clients: "id type last_name first_name middle_name birth_date pinfl passport_series passport_number passport_issued_by passport_issued_at company_name inn director oked bank_name bank_mfo bank_account phone phone2 email region_id district_id address notes created_by created_at updated_at deleted_at organization management director_position single_tax organization_id",
+        currency_rates: "id code nominal rate diff rate_date created_at updated_at",
+        damage_case_items: "id damage_case_id type name operation quantity hours unit_price amount sort created_at updated_at",
+        damage_cases: "id car_model_id vehicle_name plate_number vin year_made color mileage incident_date incident_place incident_description wear_percent labor_rate commodity_loss parts_total wear_total small_parts_total labor_total paint_total other_total region_id district_id address purpose approaches value_cost value_comparative value_income market_value valuation_date inspection_date contract_number contract_date service_fee report_number verify_code status completed_at appraiser_id created_by notes created_at updated_at deleted_at paid_amount organization_id",
+        districts: "id region_id name_uz name_oz name_ru sort created_at updated_at landmarks_fetched_at",
+        landmarks: "id district_id name kind latitude longitude created_at updated_at",
+        leads: "id name phone email service message status handled_by notes locale ip_address created_at updated_at",
+        organizations: "id name settings created_at updated_at",
+        other_assets: "id name category description region_id district_id address purpose approaches value_cost value_comparative value_income market_value valuation_date inspection_date contract_number contract_date service_fee report_number verify_code status completed_at appraiser_id created_by notes created_at updated_at deleted_at paid_amount organization_id",
+        real_estates: "id kind name cadastral_number total_area useful_area living_area land_area floors_total floor rooms year_built wall_material condition features region_id district_id address purpose approaches value_cost value_comparative value_income market_value valuation_date inspection_date contract_number contract_date service_fee report_number verify_code status completed_at appraiser_id created_by notes created_at updated_at deleted_at report latitude longitude landmark cadastral_value built_up_area paid_amount organization_id",
+        regions: "id name_uz name_oz name_ru sort created_at updated_at",
+        repair_norms: "id car_model_id part_name operation hours notes created_at updated_at",
+        settings: "key value created_at updated_at",
+        small_parts: "id name unit price price_date notes created_at updated_at",
+        spare_parts: "id car_model_id name part_number unit price price_date notes created_at updated_at",
+        users: "id name email phone role position certificate_number is_active last_login_at email_verified_at password remember_token created_at updated_at certificate_date certificate_issuer access_until organization_id",
+        valuation_steps: "id stepable_type stepable_id action user_id comment created_at",
+        vehicles: "id brand model year_made body_type color vin engine_number chassis_number plate_number tech_passport mileage engine_volume fuel_type transmission condition region_id district_id address purpose approaches value_cost value_comparative value_income market_value valuation_date inspection_date contract_number contract_date service_fee report_number verify_code status completed_at appraiser_id created_by notes created_at updated_at deleted_at paid_amount property_type ownership_form identification restrictions organization_id"
+    };
+    /** Keys of a row in the order a model loaded from the database has them: its columns first. */
+    function orderedKeys(t, row) {
+        var cols = DB.COLUMNS[t] ? DB.COLUMNS[t].split(' ') : [];
+        var keys = Object.keys(row);
+        return cols.filter(function (k) { return keys.indexOf(k) >= 0; }).concat(keys.filter(function (k) { return cols.indexOf(k) < 0; }));
+    }
+    DB.orderedKeys = orderedKeys;
+
+    /** Model::getChanges() without the ignored columns, in the order of the columns. */
+    function changesOf(original, row, t) {
         var out = {};
-        Object.keys(row).forEach(function (k) {
+        orderedKeys(t, row).forEach(function (k) {
             if (IGNORED.indexOf(k) >= 0) return;
             var a = original ? original[k] : undefined, b = row[k];
             if (JSON.stringify(a === undefined ? null : a) !== JSON.stringify(b === undefined ? null : b)) out[k] = { old: a === undefined ? null : a, 'new': b };
@@ -191,7 +227,7 @@
         Object.assign(row, attrs || {});
         var h = DB.hooks[t];
         if (h && h.saving) h.saving(row, original);
-        var changes = changesOf(original, row);
+        var changes = changesOf(original, row, t);
         var dirty = Object.keys(changes).length > 0;
         if (dirty && !opts.quiet) row.updated_at = FV.date.now();
         if (dirty && !opts.quiet && LOGGED.indexOf(t) >= 0 && !DB.muted) FV.Activity.record('updated', t, row, changes);

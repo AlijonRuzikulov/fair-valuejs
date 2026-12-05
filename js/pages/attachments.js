@@ -250,7 +250,7 @@
             files: ['required', 'array', 'max:20'],
             'files.*': ['file', function (key, file, fail) {
                 if (!(file instanceof File)) return;
-                var ext = String((file.name.match(/\.([^.]+)$/) || [])[1] || '').toLowerCase();
+                var ext = FV.fileExt(file);
                 if (MIMES.indexOf(ext) < 0) fail(FV.validationMessage('mimes', { attribute: FV.__('File'), values: MIMES.join(', ') }));
                 else if (file.size / 1024 > MAX_KB) fail(FV.validationMessage('max.file', { attribute: FV.__('File'), max: MAX_KB }));
             }],

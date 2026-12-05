@@ -368,6 +368,7 @@
         DB.hooks[t].creating = function (row) {
             if (prev) prev(row);
             if (t === 'clients' && row.organization_id === undefined) row.organization_id = FV.Tenant.id();
+            if (t === 'clients' && (row.created_by === undefined || row.created_by === null)) row.created_by = FV.Auth.id(); // Client::booted
         };
     });
 

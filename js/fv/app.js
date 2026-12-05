@@ -157,7 +157,7 @@
         Object.keys(errors).forEach(function (k) { e[k] = Array.isArray(errors[k]) ? errors[k] : [errors[k]]; });
         return this;
     };
-    Redirect.prototype.withInput = function (input) { this.flash.old = input || FV._input || {}; return this; };
+    Redirect.prototype.withInput = function (input) { this.flash.old = input || flashable(FV._input); return this; };
     Redirect.prototype.withFragment = function (f) { this.fragment = f; return this; };
 
     FV.redirect = function (url) { return new Redirect(url); };
@@ -248,20 +248,36 @@
                         case 'gt': if (!(sizeOf(value, type) > +params[0])) bad = message('gt.' + type, { value: params[0] }); break;
                         case 'gte': if (!(sizeOf(value, type) >= +params[0])) bad = message('gte.' + type, { value: params[0] }); break;
                         case 'confirmed': if (value !== dig(input, key + '_confirmation')) bad = message('confirmed'); break;
-                        case 'after_or_equal': if (FV.date.parse(value) < FV.date.parse(params[0] === 'today' ? FV.date.str(FV.date.today()) : (dig(input, params[0]) || params[0]))) bad = message('after_or_equal', { date: params[0] }); break;
-                        case 'before_or_equal': if (FV.date.parse(value) > FV.date.parse(params[0] === 'today' ? FV.date.str(FV.date.today()) : (dig(input, params[0]) || params[0]))) bad = message('before_or_equal', { date: params[0] }); break;
+                        case 'after_or_equal': if (FV.date.parse(value) < dateArg(params[0])) bad = message('after_or_equal', { date: params[0] }); break;
+                        case 'before_or_equal': if (FV.date.parse(value) > dateArg(params[0])) bad = message('before_or_equal', { date: params[0] }); break;
+                        case 'after': if (!(FV.date.parse(value) > dateArg(params[0]))) bad = message('after', { date: params[0] }); break;
+                        case 'before': if (!(FV.date.parse(value) < dateArg(params[0]))) bad = message('before', { date: params[0] }); break;
                         case 'exists': if (!FV.DB.find(params[0], value)) bad = message('exists'); break;
                         case 'unique': (function () {
                             var t = params[0], col = params[1] || key, ignore = params[2];
                             var hit = FV.DB.all(t).some(function (r) { return String(r[col]).toLowerCase() === String(value).toLowerCase() && String(r.id) !== String(ignore); });
                             if (hit) bad = message('unique');
                         })(); break;
-                        case 'mimes': case 'image': case 'file': case 'nullable': case 'sometimes': case 'present': case 'filled': case 'distinct': break;
+                        case 'file': if (!(value instanceof File)) bad = message('file'); break;
+                        case 'mimes': (function () {
+                            if (!(value instanceof File)) { bad = message('mimes', { values: params.join(', ') }); return; }
+                            var allowed = params.slice();
+                            if (allowed.indexOf('jpg') >= 0 || allowed.indexOf('jpeg') >= 0) allowed.push('jpg', 'jpeg');
+                            if (allowed.indexOf(value._guessed) < 0) bad = message('mimes', { values: params.join(', ') });
+                        })(); break;
+                        case 'image': if (!(value instanceof File) || ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'svg', 'webp'].indexOf(value._guessed) < 0) bad = message('image'); break;
+                        case 'nullable': case 'sometimes': case 'present': case 'filled': case 'distinct': break;
                     }
                     if (bad) { add(key, bad); break; }
                 }
                 if (value !== undefined) setDeep(out, key, value);
             });
+            /** The other date of before/after: "today", "tomorrow", another field or a date. */
+            function dateArg(arg) {
+                if (arg === 'today') return FV.date.parse(FV.date.today());
+                if (arg === 'tomorrow') return FV.date.addDays(FV.date.today(), 1);
+                return FV.date.parse(dig(input, arg) || arg);
+            }
             function message(rule, repl) {
                 var custom = messages && (messages[field + '.' + rule.split('.')[0]] || messages[rule.split('.')[0]]);
                 var line = custom || vline(rule) || ('validation.' + rule);
@@ -397,7 +413,9 @@
             if (!m) continue;
             var params = {};
             apis[k].keys.forEach(function (key, j) { params[key] = m[j + 1] ? decodeURIComponent(m[j + 1]) : null; });
-            return Promise.resolve().then(function () { return apis[k].handler(query, init || {}, params); }).then(function (data) {
+            var sent = [];
+            if (init && typeof FormData !== 'undefined' && init.body instanceof FormData) init.body.forEach(function (v) { if (v instanceof File) sent.push(v); });
+            return Promise.all(sent.map(FV.sniffFile)).then(function () { return apis[k].handler(query, init || {}, params); }).then(function (data) {
                 if (data instanceof Response) return data;
                 var html = typeof data === 'string';
                 return new Response(html ? data : JSON.stringify(data), { status: 200, headers: { 'Content-Type': html ? 'text/html' : 'application/json' } });
@@ -482,7 +500,7 @@
 
     function handleError(err) {
         if (err instanceof ValidationError) {
-            flashNext = Object.assign({}, flashNext, { errors: err.errors, old: FV._input || {} });
+            flashNext = Object.assign({}, flashNext, { errors: err.errors, old: flashable(FV._input) });
             FV.go(lastPageHash() || '#/', true);
             return;
         }
@@ -603,8 +621,63 @@
         if (input._method) { method = String(input._method).toUpperCase(); }
         delete input._method;
         delete input._token;
-        FV._input = withoutFiles(input);
+        // The request's input as the handler leaves it: what it merges ($request->merge) is flashed with it.
+        FV._input = input;
 
+        // The rules mimes/image look at what a file holds, as PHP's finfo does: read its first bytes first.
+        var files = filesOf(input);
+        if (files.length) {
+            Promise.all(files.map(FV.sniffFile)).then(function () { dispatch(method, path, query, input, form, submitter); });
+            return;
+        }
+        dispatch(method, path, query, input, form, submitter);
+    };
+
+    function filesOf(o, out) {
+        out = out || [];
+        if (o instanceof File) out.push(o);
+        else if (o && typeof o === 'object') Object.keys(o).forEach(function (k) { filesOf(o[k], out); });
+        return out;
+    }
+
+    /** The extension a file's content says it is ($file->guessExtension()); kept as file._guessed. */
+    FV.sniffFile = function (file) {
+        if (file._guessed !== undefined) return Promise.resolve(file._guessed);
+        return file.slice(0, 512).arrayBuffer().then(function (buf) {
+            var b = new Uint8Array(buf), ext = (String(file.name).match(/\.([^.]+)$/) || [])[1];
+            ext = ext ? ext.toLowerCase() : '';
+            function at(i, bytes) { for (var j = 0; j < bytes.length; j++) if (b[i + j] !== bytes[j]) return false; return true; }
+            function ascii(i, str) { return at(i, str.split('').map(function (c) { return c.charCodeAt(0); })); }
+            var guess = null;
+            if (at(0, [0xFF, 0xD8, 0xFF])) guess = 'jpg';
+            else if (at(0, [0x89, 0x50, 0x4E, 0x47])) guess = 'png';
+            else if (ascii(0, 'GIF8')) guess = 'gif';
+            else if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) guess = 'webp';
+            else if (ascii(0, 'BM')) guess = 'bmp';
+            else if (ascii(0, '%PDF')) guess = 'pdf';
+            else if (at(0, [0x50, 0x4B, 0x03, 0x04])) guess = ['docx', 'xlsx', 'pptx', 'odt', 'ods'].indexOf(ext) >= 0 ? ext : 'zip';
+            else if (at(0, [0xD0, 0xCF, 0x11, 0xE0])) guess = ['doc', 'xls', 'ppt'].indexOf(ext) >= 0 ? ext : 'doc';
+            else if (!b.length) guess = null;
+            else {
+                var text = true;
+                for (var i = 0; i < b.length; i++) { if (b[i] < 9 || (b[i] > 13 && b[i] < 32 && b[i] !== 27)) { text = false; break; } }
+                if (text) {
+                    var head = new TextDecoder().decode(b).trim().toLowerCase();
+                    guess = head.indexOf('<svg') >= 0 || (head.indexOf('<?xml') === 0 && head.indexOf('<svg') >= 0) ? 'svg' : ext === 'csv' ? 'csv' : 'txt';
+                }
+            }
+            try { file._guessed = guess; } catch (e) { /* frozen */ }
+            return guess;
+        });
+    };
+
+    /** The extension of an uploaded file as Laravel guesses it from the content (the name when it was not read). */
+    FV.fileExt = function (file) {
+        if (file && file._guessed !== undefined) return file._guessed;
+        return String(((file && file.name || '').match(/\.([^.]+)$/) || [])[1] || '').toLowerCase();
+    };
+
+    function dispatch(method, path, query, input, form, submitter) {
         var m = match(method, path);
         if (!m) { showError(404); return; }
         if (m.route.opts.auth !== false && !FV.Auth.check()) { FV.go(FV.route('login')); return; }
@@ -620,7 +693,7 @@
             if (r && (r.content || typeof r === 'string')) { draw(r); window.scrollTo(0, 0); return; }
             FV.go(lastPageHash() || '#/', true);
         }).catch(handleError);
-    };
+    }
 
     /** The TrimStrings and ConvertEmptyStringsToNull middleware of Laravel. */
     var UNTRIMMED = ['password', 'password_confirmation', 'current_password'];
@@ -636,6 +709,13 @@
     }
     FV.laravelInput = laravelInput;
 
+    /** The old input of a redirect: $request->input() without the files and the passwords (Handler::$dontFlash). */
+    var DONT_FLASH = ['current_password', 'password', 'password_confirmation'];
+    function flashable(input) {
+        var out = withoutFiles(input || {}) || {};
+        DONT_FLASH.forEach(function (k) { delete out[k]; });
+        return out;
+    }
     function withoutFiles(o) {
         if (o instanceof File) return undefined;
         if (Array.isArray(o)) return o.map(withoutFiles);

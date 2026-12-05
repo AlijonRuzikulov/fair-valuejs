@@ -808,7 +808,7 @@
         var file = input.photo instanceof File ? input.photo : null;
         FV.validate({ photo: file }, {
             photo: ['required', 'file', function (k, v, fail) {
-                if (v && ['image/jpeg', 'image/png', 'image/webp'].indexOf(v.type) < 0) fail(FV.validationMessage('mimes', { attribute: FV.__('Photo'), values: 'jpg, jpeg, png, webp' }));
+                if (v && ['jpg', 'jpeg', 'png', 'webp'].indexOf(FV.fileExt(v)) < 0) fail(FV.validationMessage('mimes', { attribute: FV.__('Photo'), values: 'jpg, jpeg, png, webp' }));
                 else if (v && v.size / 1024 > 5120) fail(FV.validationMessage('max.file', { attribute: FV.__('Photo'), max: 5120 }));
             }]
         }, { photo: FV.__('Photo') });

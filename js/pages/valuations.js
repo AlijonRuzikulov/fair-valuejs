@@ -698,7 +698,7 @@
     }
     function fileRule(key, file, fail) {
         if (!(file instanceof File)) { fail(FV.validationMessage('file', { attribute: FV.__('File') })); return; }
-        var ext = String((file.name.match(/\.([^.]+)$/) || [])[1] || '').toLowerCase();
+        var ext = FV.fileExt(file);
         if (MIMES.indexOf(ext) < 0) fail(FV.validationMessage('mimes', { attribute: FV.__('File'), values: MIMES.join(', ') }));
         else if (file.size / 1024 > MAX_KB) fail(FV.validationMessage('max.file', { attribute: FV.__('File'), max: MAX_KB }));
     }
@@ -882,7 +882,7 @@
         FV.validate(input, {
             files: ['required', 'array', 'min:1', 'max:2'],
             'files.*': ['file', function (k, f, fail) {
-                var ext = String((f.name.match(/\.([^.]+)$/) || [])[1] || '').toLowerCase();
+                var ext = FV.fileExt(f);
                 if (['jpg', 'jpeg', 'png', 'webp', 'pdf'].indexOf(ext) < 0) fail(FV.validationMessage('mimes', { attribute: FV.__('File'), values: 'jpg, jpeg, png, webp, pdf' }));
                 else if (f.size / 1024 > 10240) fail(FV.validationMessage('max.file', { attribute: FV.__('File'), max: 10240 }));
             }]

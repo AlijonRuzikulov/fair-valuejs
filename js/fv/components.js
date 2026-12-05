@@ -17,7 +17,7 @@
         var name = p.name, id = p.id || idOf(name), key = keyOf(name);
         var type = p.type || 'text', span = p.span === undefined ? 6 : p.span;
         var value = p.value;
-        if (isDate(value)) value = FV.date.str(value);
+        if (isDate(value)) value = FV.date.day(value); // Carbon → format('Y-m-d')
         var current = FV.old(key, value === undefined ? null : value);
         if (p.money && current !== null && current !== '' && FV.isNumeric(current)) {
             current = FV.Format.number(current, Number(current) % 1 ? 2 : 0);
