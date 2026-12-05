@@ -83,7 +83,7 @@
             d.setHours(23, 59, 59, 0);
             return d;
         },
-        ended: function (u) { var d = FV.Access.until(u); return !!d && d < new Date(); },
+        ended: function (u) { var d = FV.Access.until(u); return !!d && d < FV.date.clock(); },
         allowsChanges: function (u) { return !FV.Access.ended(u); },
         daysLeft: function (u) {
             var d = FV.Access.until(u);
@@ -118,6 +118,8 @@
     FV.dig = dig;
 
     /** old('name', default) */
+    /** session()->hasOldInput() */
+    FV.hasOldInput = function () { return !!FV.current.old && Object.keys(FV.current.old).length > 0; };
     FV.old = function (key, def) {
         if (FV.current.old) {
             var v = dig(FV.current.old, key);

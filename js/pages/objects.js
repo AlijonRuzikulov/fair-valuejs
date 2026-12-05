@@ -342,7 +342,7 @@
             '<em>' + t('Contract sum') + ': ' + e(F.money(item.service_fee || 0)) + '</em><em>' + t('Paid amount') + ': ' + e(F.money(item.paid_amount || 0)) + '</em>' + O.paid(item) + '</td>' +
             '<td class="row-owners">' + O.owners(mod, item) + '</td><td class="row-place">' + e(place) + '</td>' +
             '<td class="t-right row-sum">' + e(F.money(item.service_fee || 0)) + '</td><td class="t-right row-sum">' + e(F.money(item.market_value || 0)) + '</td>' +
-            '<td class="row-status">' + O.badge(item) + (item.status !== 'new' ? '<span class="row-date">' + fmtDate(item.completed_at || item.updated_at, 'd/m/Y H:i') + '</span>' : '') + '</td>' +
+            '<td class="row-status">' + O.badge(item) + (item.status !== 'new' ? ' <span class="row-date">' + fmtDate(item.completed_at || item.updated_at, 'd/m/Y H:i') + '</span>' : '') + '</td>' +
             '<td class="nowrap">' + fmtDate(item.created_at, 'd/m/Y') + '</td><td class="row-creator">' + e(cr ? cr.name : '—') + '</td>' +
             '<td class="row-buttons"><a class="btn btn-sm btn-info btn-icon" href="' + show + '#documents" title="' + t('Photos and documents') + '" aria-label="' + t('Photos and documents') + '">' + FV.icon('image', 15) + '</a> ' + editButton(item, show) + '</td></tr>';
     };
@@ -470,7 +470,7 @@
         var ap = appraiser(item), dir = FV.Obj.currentStep(mod.table, item, 'approved');
         var dirUser = dir && dir.user_id ? FV.DB.find('users', dir.user_id) : null;
         var html = '<tr><td class="muted num">' + item.id + '</td>' +
-            '<td style="min-width: 200px; max-width: 280px"><a class="cell-title" href="' + show + '">' + e(mod.title(item)) + '</a>' +
+            '<td style="min-width: 200px; max-width: 280px"><a class="cell-title" href="' + show + '">' + e(FV.titleOf(mod.table, item)) + '</a>' +
             '<span class="cell-sub">' + e(FV.Obj.locationLine(item) || '—') + '</span>' +
             (item.report_number ? '<span class="cell-sub">' + t('Report') + ' № ' + e(item.report_number) + '</span>' : '') +
             (mod.usesApproaches() && item.market_value !== null && item.market_value !== undefined ? '<span class="cell-sub cell-num">' + e(F.money(item.market_value)) + '</span>' : '') + '</td>' +
@@ -552,7 +552,7 @@
         var filters = {};
         FILTERS.forEach(function (k) { if (query[k] !== undefined) filters[k] = query[k]; });
         var items = FV.sortBy(mod.applyFilters(O.filter(mod, FV.Obj.visible(mod.table).filter(function (r) { return !r.deleted_at; }), filters), query), 'id', true);
-        var cols = [['№', function (i) { return i.id; }]].concat(mod.exportColumns ? mod.exportColumns() : [[FV.__('Name'), function (i) { return mod.title(i); }]]).concat([
+        var cols = [['№', function (i) { return i.id; }]].concat(mod.exportColumns ? mod.exportColumns() : [[FV.__('Name'), function (i) { return FV.titleOf(mod.table, i); }]]).concat([
             [FV.__('Region'), function (i) { return FV.Region.name(i.region_id); }],
             [FV.__('District'), function (i) { return FV.District.name(i.district_id); }],
             [FV.__('Address'), function (i) { return i.address; }],

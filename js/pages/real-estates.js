@@ -58,7 +58,7 @@
     }
     function valuationYear(item) {
         var d = item.valuation_date ? FV.date.parse(item.valuation_date) : null;
-        return d && !isNaN(d) ? d.getFullYear() : new Date().getFullYear();
+        return d && !isNaN(d) ? d.getFullYear() : FV.date.clock().getFullYear();
     }
     /** $num of _approaches: "144,90" → "144,9", empty for nothing. */
     function trimmed(v, d) {
@@ -574,7 +574,7 @@
             floors_total: ['nullable', 'integer', 'min:0', 'max:200'],
             floor: ['nullable', 'integer', 'min:-5', 'max:200'],
             rooms: ['nullable', 'integer', 'min:0', 'max:1000'],
-            year_built: ['nullable', 'integer', 'min:1800', 'max:' + (new Date().getFullYear() + 5)],
+            year_built: ['nullable', 'integer', 'min:1800', 'max:' + (FV.date.clock().getFullYear() + 5)],
             wall_material: ['nullable', 'string', 'max:255'],
             condition: ['nullable', 'string', 'max:255'],
             features: ['nullable', 'array'],
@@ -723,7 +723,7 @@
     FV.on('GET', 'admin.real-estates.show', function (p, query) {
         var item = find(p.id);
         // The comparative approach reads the dollar rate of the valuation date.
-        return FV.Currency.ensure(item.valuation_date || new Date(), 4000).then(function () { return show(item, query); });
+        return FV.Currency.ensure(item.valuation_date || FV.date.clock(), 4000).then(function () { return show(item, query); });
     });
 
     FV.on('PUT', 'admin.real-estates.update', function (p, input) {
@@ -781,7 +781,7 @@
             buildings: ['array', 'max:20'],
             'buildings.*.quantity': ['required', 'numeric', 'gt:0', 'max:99999999'],
             'buildings.*.rate': ['required', 'numeric', 'gt:0', 'max:999999999999'],
-            'buildings.*.year_built': ['nullable', 'integer', 'min:1800', 'max:' + new Date().getFullYear()],
+            'buildings.*.year_built': ['nullable', 'integer', 'min:1800', 'max:' + FV.date.clock().getFullYear()],
             'buildings.*.life': ['nullable', 'integer', 'min:5', 'max:200'],
             'buildings.*.wear': ['nullable', 'numeric', 'min:0', 'max:100'],
             'buildings.*.functional': ['nullable', 'numeric', 'min:0', 'max:100'],

@@ -164,7 +164,7 @@
         }
         return '<div class="shell" data-shell>' + sidebar(v.nav) + '<div class="main">' + topbar(v) +
             '<main class="content">' + notices() + bar + (v.content || '') + '</main>' +
-            '<footer class="footer"><span>© ' + new Date().getFullYear() + ' ' + e(FV.Setting.get('legal_name')) + '</span><span>' + t('Valuation system') + '</span></footer>' +
+            '<footer class="footer"><span>© ' + FV.date.clock().getFullYear() + ' ' + e(FV.Setting.get('legal_name')) + '</span><span>' + t('Valuation system') + '</span></footer>' +
             '</div></div>';
     };
 

@@ -429,14 +429,18 @@
         /** Database form. */
         str: function (d) { return FV.date.format(d, 'Y-m-d H:i:s'); },
         day: function (d) { return FV.date.format(d, 'Y-m-d'); },
-        now: function () { return FV.date.str(new Date()); },
-        today: function () { return FV.date.day(new Date()); },
+        /** The application's time zone (config/app.php: Asia/Tashkent, UTC+5, no summer time), in minutes east of UTC. */
+        ZONE: 300,
+        /** "Now" on the application's clock: a Date whose local fields read the wall time in Tashkent, whatever the browser's zone. */
+        clock: function () { return new Date(Date.now() + (FV.date.ZONE + new Date().getTimezoneOffset()) * 60000); },
+        now: function () { return FV.date.str(FV.date.clock()); },
+        today: function () { return FV.date.day(FV.date.clock()); },
         addDays: function (d, n) { d = new Date(FV.date.parse(d).getTime()); d.setDate(d.getDate() + n); return d; },
         addMonths: function (d, n) { d = new Date(FV.date.parse(d).getTime()); d.setMonth(d.getMonth() + n); return d; },
-        startOfMonth: function (d) { d = FV.date.parse(d || new Date()); return new Date(d.getFullYear(), d.getMonth(), 1); },
+        startOfMonth: function (d) { d = FV.date.parse(d || FV.date.clock()); return new Date(d.getFullYear(), d.getMonth(), 1); },
         /** Carbon diffForHumans(other, DIFF_ABSOLUTE, parts). */
         diffForHumans: function (from, to, parts) {
-            from = FV.date.parse(from); to = FV.date.parse(to) || new Date();
+            from = FV.date.parse(from); to = FV.date.parse(to) || FV.date.clock();
             parts = parts || 1;
             var a = from < to ? from : to, b = from < to ? to : from;
             // Calendar difference like PHP DateInterval.

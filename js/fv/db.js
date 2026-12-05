@@ -74,7 +74,7 @@
 
         if (withDemo && window.FV_DEMO) {
             var demo = clone(window.FV_DEMO.tables);
-            var shift = Date.now() - FV.date.parse(window.FV_DEMO.taken).getTime();
+            var shift = FV.date.clock().getTime() - FV.date.parse(window.FV_DEMO.taken).getTime();
             var days = Math.round(shift / 86400000);
             Object.keys(demo).forEach(function (t) {
                 if (!d.tables[t]) return;
@@ -147,10 +147,31 @@
     }
     DB.changesOf = changesOf;
 
+    // Column defaults of the migrations: a row read back from the database has them.
+    DB.DEFAULTS = {
+        assets: { quantity: 1, unit: 'pcs' },
+        damage_cases: { wear_percent: 0, labor_rate: 0, commodity_loss: 0, parts_total: 0, wear_total: 0, small_parts_total: 0, labor_total: 0, paint_total: 0, other_total: 0 },
+        damage_case_items: { quantity: 1, unit_price: 0, amount: 0, sort: 0 },
+        client_object: { role: 'owner' },
+        spare_parts: { unit: 'pcs', price: 0 },
+        small_parts: { unit: 'pcs', price: 0 },
+        repair_norms: { operation: 'replace' },
+        attachments: { size: 0 },
+        leads: { status: 'new' },
+        currency_rates: { nominal: 1, diff: 0 },
+        analogs: { status: 'ready', included: true },
+        regions: { sort: 0 },
+        districts: { sort: 0 },
+        users: { role: 'operator', is_active: true },
+        clients: { single_tax: false }
+    };
+
     DB.insert = function (t, attrs, opts) {
         opts = opts || {};
         var now = FV.date.now();
         var row = Object.assign({}, attrs);
+        var defaults = DB.DEFAULTS[t] || {};
+        Object.keys(defaults).forEach(function (k) { if (row[k] === undefined || row[k] === null) row[k] = defaults[k]; });
         row.id = DB.nextId(t);
         if (row.created_at === undefined) row.created_at = now;
         if (t !== 'activities' && t !== 'valuation_steps' && row.updated_at === undefined) row.updated_at = now;
@@ -338,7 +359,7 @@
             var century = { 1: 1800, 2: 1800, 3: 1900, 4: 1900, 5: 2000, 6: 2000 }[+m[1]];
             var year = century + (+m[4]), month = +m[3], day = +m[2];
             var d = new Date(year, month - 1, day);
-            if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day || year > new Date().getFullYear()) return null;
+            if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day || year > FV.date.clock().getFullYear()) return null;
             return year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
         },
         /** Client::scopeSearch */
@@ -474,12 +495,12 @@
             return this.valid(f) ? f : FV.COMPANY_DEFAULTS[this.FORMATS[kind]];
         },
         render: function (format, n, date) {
-            date = FV.date.parse(date || new Date());
+            date = FV.date.parse(date || FV.date.clock());
             return format.replace('{nnnn}', String(n).padStart(4, '0')).replace('{n}', String(n))
                 .replace('{yyyy}', String(date.getFullYear())).replace('{yy}', String(date.getFullYear()).slice(2));
         },
         next: function (kind, date) {
-            date = FV.date.parse(date || new Date());
+            date = FV.date.parse(date || FV.date.clock());
             var format = this.format(kind), column = kind === 'contract' ? 'contract_number' : 'report_number';
             var quoted = format.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
             var re = new RegExp('^' + quoted.replace('\\{nnnn\\}', '(\\d+)').replace('\\{n\\}', '(\\d+)')
@@ -623,7 +644,7 @@
         },
         /** The day of a rate: a future date means today. */
         day: function (date) {
-            var day = FV.date.day(date || new Date()), today = FV.date.today();
+            var day = FV.date.day(date || FV.date.clock()), today = FV.date.today();
             return day > today ? today : day;
         },
         tried: {},

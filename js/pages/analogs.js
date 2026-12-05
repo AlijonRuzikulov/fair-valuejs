@@ -225,7 +225,7 @@
         options: function (item) {
             var report = item.report || {}, typed = report.comparative || {};
             return {
-                usd_rate: FV.Currency.rateOn('USD', item.valuation_date || new Date()),
+                usd_rate: FV.Currency.rateOn('USD', item.valuation_date || FV.date.clock()),
                 weighting: report.weighting || 'count',
                 index: has(report.market_index) && FV.isNumeric(report.market_index) ? Number(report.market_index) : null,
                 valuation_date: item.valuation_date || FV.date.now(),
@@ -371,7 +371,7 @@
             [FV.__('Encumbrances of the object by lease contracts'), FV.__('Presence'), FV.__('No information')],
             [FV.__('Servitudes and additional social encumbrances'), FV.__('Presence'), FV.__('none')]
         ];
-        var vdate = item.valuation_date ? FV.date.format(FV.date.parse(item.valuation_date), 'd/m/Y') : FV.date.format(new Date(), 'd/m/Y');
+        var vdate = item.valuation_date ? FV.date.format(FV.date.parse(item.valuation_date), 'd/m/Y') : FV.date.format(FV.date.clock(), 'd/m/Y');
         var today = FV.date.today();
 
         var h = '<div class="table-wrap analog-grid-wrap"><table class="table analog-grid"><thead><tr>' +
@@ -571,7 +571,7 @@
         if (!a || !item || !FV.Tenant.owns(item)) FV.abort(404);
         return a;
     }
-    function usdRate(date) { return FV.Currency.rateOn('USD', date || new Date()) || (FV.Currency.get('USD') ? Number(FV.Currency.get('USD').rate) : null); }
+    function usdRate(date) { return FV.Currency.rateOn('USD', date || FV.date.clock()) || (FV.Currency.get('USD') ? Number(FV.Currency.get('USD').rate) : null); }
 
     /** AnalogController::links */
     function links(text) {
@@ -653,7 +653,7 @@
     FV.on('PUT', 'admin.analogs.update', function (p, input) {
         var item = objectOf(p.type, p.id);
         var rows = input.analogs && typeof input.analogs === 'object' ? input.analogs : {};
-        var days = [item.valuation_date || new Date()];
+        var days = [item.valuation_date || FV.date.clock()];
         FV.Obj.analogs(OBJECTS[p.type], item).forEach(function (a) {
             var row = rows[a.id];
             days.push(row && row.listed_at ? row.listed_at : (a.listed_at || a.created_at));
@@ -674,7 +674,7 @@
                 var price = normalize(row.price);
                 var code = ['UZS', 'USD'].indexOf(row.currency) >= 0 ? row.currency : a.currency;
                 var listed = row.listed_at ? FV.date.parse(row.listed_at) : null;
-                var listedAt = listed && !isNaN(listed) && listed <= new Date() ? FV.date.day(listed) : null;
+                var listedAt = listed && !isNaN(listed) && listed <= FV.date.clock() ? FV.date.day(listed) : null;
                 var old = a.adjustments || {};
                 var adj = {};
                 ['size_coef', 'land_area', 'land_coef', 'completion'].forEach(function (k) { if (k in old) adj[k] = old[k]; });

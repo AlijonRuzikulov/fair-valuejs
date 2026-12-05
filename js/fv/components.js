@@ -135,7 +135,8 @@
     };
 
     /** @csrf / @method */
-    X.method = function (m) { return '<input type="hidden" name="_method" value="' + m + '">'; };
+    // The Blade views all write @method('put') / @method('delete') in lower case.
+    X.method = function (m) { return '<input type="hidden" name="_method" value="' + String(m).toLowerCase() + '">'; };
     X.hidden = function (name, value) { return '<input type="hidden" name="' + e(name) + '" value="' + e(value) + '">'; };
 
     /** A delete button in its own form (the confirm text as in the original). */
