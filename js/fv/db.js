@@ -255,7 +255,10 @@
 
     function localName(r) {
         if (!r) return null;
-        return r['name_' + FV.currentLocale()] || r.name_uz || '';
+        // $this->attributes[$column] ?? $this->attributes['name_uz'] ?? ''
+        var v = r['name_' + FV.currentLocale()];
+        if (v === null || v === undefined) v = r.name_uz;
+        return v === null || v === undefined ? '' : String(v);
     }
     FV.localName = localName;
 
