@@ -162,6 +162,9 @@
 
     FV.redirect = function (url) { return new Redirect(url); };
     /** redirect()->back() */
+    var STAY = {};
+    /** The answer of a download: no page of its own (streamDownload). */
+    FV.stay = function () { return STAY; };
     FV.back = function () { return new Redirect(FV.request.full.split('#').slice(0, 2).join('#')); };
     FV.isRedirect = function (x) { return x instanceof Redirect; };
 
@@ -558,6 +561,7 @@
         if (r.opts.guest && FV.Auth.check()) { FV.go(FV.route('admin.dashboard'), true); return; }
 
         var samePath = lastPage && lastPage.split('?')[0] === FV.request.path;
+        var before = lastPage, beforePrevious = previous;
         if (lastPage !== page) previous = lastPage;
         lastPage = page;
 
@@ -566,6 +570,15 @@
             res = r.handler(m.params, FV.request.query, {});
         } catch (err) { handleError(err); return; }
         Promise.resolve(res).then(function (view) {
+            // A download (an export): the browser stays on the page it was on.
+            if (view === STAY) {
+                if (!before) { FV.go(FV.route('admin.dashboard'), true); return; }
+                history.replaceState(null, '', '#' + before);
+                FV.request.set(before);
+                lastPage = before;
+                previous = beforePrevious;
+                return;
+            }
             if (follow(view)) return;
             if (view === undefined || view === null) return;
             draw(view);

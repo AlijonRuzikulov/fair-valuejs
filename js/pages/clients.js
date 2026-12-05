@@ -548,6 +548,6 @@
             [FV.__('Address'), function (c) { return c.address; }]
         ]);
         FV.csv('clients-' + type + '-' + FV.date.today() + '.csv', cols, query(q, type));
-        return FV.back();
+        return FV.stay();
     });
 })();

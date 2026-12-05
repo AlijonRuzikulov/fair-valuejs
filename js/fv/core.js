@@ -386,6 +386,51 @@
         return isFinite(n) ? n : null;
     };
 
+    /** App\Support\NumberInput — normalize() and float() of the original. */
+    FV.NumberInput = {
+        normalize: function (v) {
+            if (typeof v !== 'string') return v;
+            var clean = v.trim().replace(/[ \u00A0\u202F']/g, '');
+            if (clean === '') return null;
+            // A comma is a decimal separator unless a dot is present too.
+            return clean.indexOf('.') >= 0 ? clean.replace(/,/g, '') : clean.replace(/,/g, '.');
+        },
+        float: function (v) {
+            var clean = FV.NumberInput.normalize(v === undefined ? null : v);
+            return FV.isNumeric(clean) && /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(String(clean)) ? Number(clean) : null;
+        }
+    };
+
+    /** SQLite LIKE '%term%': % and _ are wildcards, only ASCII letters ignore case. */
+    FV.sqlLike = function (value, term) {
+        if (value === null || value === undefined) return false;
+        function low(s) { return String(s).replace(/[A-Z]/g, function (c) { return c.toLowerCase(); }); }
+        var re = low(term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '[\\s\\S]*').replace(/_/g, '[\\s\\S]');
+        return new RegExp(re).test(low(value));
+    };
+
+    /** ORDER BY a, b … of SQLite: NULL first, strings in binary order, numbers by value; ties keep their order. */
+    FV.sqlSort = function (list, columns) {
+        function cmp(x, y) {
+            var xn = x === null || x === undefined, yn = y === null || y === undefined;
+            if (xn || yn) return xn && yn ? 0 : xn ? -1 : 1;
+            if (typeof x === 'number' && typeof y === 'number') return x - y;
+            if (typeof x === 'number') return -1; // SQLite: numbers before text
+            if (typeof y === 'number') return 1;
+            x = String(x); y = String(y);
+            return x === y ? 0 : x < y ? -1 : 1;
+        }
+        return list.map(function (r, i) { return [r, i]; }).sort(function (a, b) {
+            for (var k = 0; k < columns.length; k++) {
+                var c = columns[k], desc = false;
+                if (Array.isArray(c)) { desc = c[1] === 'desc'; c = c[0]; }
+                var r = cmp(typeof c === 'function' ? c(a[0]) : a[0][c], typeof c === 'function' ? c(b[0]) : b[0][c]);
+                if (r) return desc ? -r : r;
+            }
+            return a[1] - b[1];
+        }).map(function (p) { return p[0]; });
+    };
+
     FV.round = function (n, precision) {
         precision = precision || 0;
         var f = Math.pow(10, precision);

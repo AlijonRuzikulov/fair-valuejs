@@ -570,18 +570,27 @@
             [FV.__('Created'), function (i) { return F.datetime(i.created_at); }]
         ]);
         FV.csv(mod.slug + '-' + FV.date.today() + '.csv', cols, items);
-        return FV.back();
+        return FV.stay();
     };
 
     /** CsvExport::download — semicolons and a BOM, as Excel in Uzbekistan opens them. */
     FV.csv = function (name, cols, items) {
-        function cell(v) {
-            v = v === null || v === undefined ? '' : String(v);
-            return /[";\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+        // Every export is written to the audit log: what, how many rows, with which filters.
+        var filters = {};
+        Object.keys(FV.request.query || {}).forEach(function (k) {
+            var v = FV.request.query[k];
+            if (k !== 'page' && v !== null && v !== undefined && v !== '') filters[k] = v;
+        });
+        FV.Activity.record('exported', null, null, { file: name, rows: items.length, filters: Object.keys(filters).length ? filters : [] }, name);
+        /** fputcsv(…, ';', escape: '') of a value that went through CsvExport::cell. */
+        function field(v, formula) {
+            v = v === null || v === undefined || v === false ? '' : v === true ? '1' : String(v);
+            if (formula && v !== '' && ['=', '+', '-', '@', '\t', '\r'].indexOf(v.charAt(0)) >= 0 && !FV.isNumeric(v)) v = "'" + v;
+            return /[;"\n\r\t ]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
         }
-        var lines = [cols.map(function (c) { return cell(c[0]); }).join(';')];
-        items.forEach(function (i) { lines.push(cols.map(function (c) { return cell(c[1](i)); }).join(';')); });
-        FV.download(name, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+        var out = cols.map(function (c) { return field(c[0], false); }).join(';') + '\n';
+        items.forEach(function (i) { out += cols.map(function (c) { return field(c[1](i), true); }).join(';') + '\n'; });
+        FV.download(name, '\ufeff' + out, 'text/csv; charset=UTF-8');
     };
 
     /* ------------------------------------------------------------------ */
