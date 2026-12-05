@@ -292,6 +292,7 @@
     });
     /** Checks the hash chain now (it is also checked every night). */
     FV.on('POST', 'admin.activity.verify', function () {
+        FV.throttle('activity.verify', 6, 1);
         FV.authorize('admin');
         var report = verifyChain();
         FV.Activity.record('system', null, null, { task: 'audit-verify', ok: report.ok, checked: report.checked, record: report.broken_id }, 'Audit log integrity check');

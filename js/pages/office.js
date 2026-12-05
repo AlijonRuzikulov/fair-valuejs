@@ -122,14 +122,16 @@
             back: FV.route('admin.leads.index'), actions: actions, content: html });
     }
 
-    FV.on('GET', 'admin.leads.index', function (p, q) { return leadsIndex(q); });
+    FV.on('GET', 'admin.leads.index', function (p, q) { FV.authorize('main-workspace'); return leadsIndex(q); });
     FV.on('GET', 'admin.leads.show', function (p) {
         var l = findLead(p.lead);
+        FV.authorize('main-workspace');
         FV.Activity.recordView('leads', l);
         return leadShow(l);
     });
     FV.on('PUT', 'admin.leads.update', function (p, input) {
         var l = findLead(p.lead);
+        FV.authorize('main-workspace');
         var data = FV.validate(input, {
             status: ['required', function (key, value, fail) {
                 if (!FV.Enum.LeadStatus.has(String(value))) fail(FV.validationMessage('enum', { attribute: FV.attributeName(key) }));
@@ -142,6 +144,7 @@
     });
     FV.on('DELETE', 'admin.leads.destroy', function (p) {
         var l = findLead(p.lead);
+        FV.authorize('main-workspace');
         FV.authorize('delete-records');
         DB.remove('leads', l);
         return FV.redirect(FV.route('admin.leads.index')).with('status', __('Deleted.'));
@@ -177,6 +180,7 @@
     FV.on('GET', 'admin.profile.edit', function () { return profilePage(FV.Auth.user()); });
 
     FV.on('PUT', 'admin.profile.update', function (p, input) {
+        FV.throttle('profile.update', 10, 1);
         var user = FV.Auth.user();
         input.email = String(input.email === undefined || input.email === null ? '' : input.email).trim().toLowerCase();
         var emailChanged = input.email !== String(user.email).toLowerCase();

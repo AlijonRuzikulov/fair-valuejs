@@ -5,6 +5,8 @@
     var FV = window.FV, e = FV.e, t = FV.t;
 
     var ADMIN_EMAIL = 'admin@fairvalue.uz', ADMIN_PASSWORD = 'admin12345';
+    // DEMO_MODE: a copy without a server shows its first login on the sign-in page.
+    FV.DEMO_MODE = true;
 
     function usesInitialPassword(u) { return FV.Auth.checkPassword(ADMIN_PASSWORD, u.password); }
 
@@ -48,19 +50,35 @@
         };
     }, { auth: false, guest: true });
 
+    var IP = '127.0.0.1';
+    function userByEmail(email) { return FV.DB.all('users').filter(function (u) { return u.email === email; })[0] || null; }
+
     FV.on('POST', 'login', function (p, input) {
         if (FV.Theme.classic()) FV._forcedLocale = 'uz';
+        // throttle:login — password guessing per account and address, per account, and per address.
+        var key = String(input.email === undefined || input.email === null ? '' : input.email).toLowerCase();
+        FV.rateLimit([['login:' + key + '|' + IP, 5, 60], ['login:' + key, 50, 3600], ['login-ip:' + IP, 20, 60]], function () {
+            var c = FV.DB.data.cache, lock = 'audit:locked:' + key + '|' + IP, now = Date.now();
+            if (!c[lock] || c[lock] <= now) {
+                c[lock] = now + 60000;
+                FV.Activity.record('login_locked', 'users', userByEmail(key), { ip: IP }, key, null, key);
+            }
+        });
         input.email = String(input.email || '').trim().toLowerCase();
         FV._input = { email: input.email };
         FV.validate(input, { email: 'required|email', password: 'required|string' });
-        var u = FV.Auth.attempt(input.email, String(input.password), FV.bool(input.remember));
+        var remember = FV.bool(input.remember);
+        var u = FV.Auth.attempt(input.email, String(input.password), remember);
         if (!u) {
-            FV.Activity.record('login_failed', null, null, null, null, null, input.email);
+            // The Failed event: the account found by the e-mail among the active ones, if any.
+            var found = FV.DB.all('users').filter(function (x) { return x.email === input.email && x.is_active !== false; })[0] || null;
+            var email = Array.from(input.email).slice(0, 255).join('');
+            FV.Activity.record('login_failed', 'users', found, { reason: found ? 'wrong_password' : 'unknown_email' }, email, null, email);
             FV.fail({ email: FV.__('Incorrect e-mail or password.') });
         }
         FV.DB.update('users', u, { last_login_at: FV.date.now() }, { quiet: true });
         FV.Session.put('initial_password', usesInitialPassword(u));
-        FV.Activity.record('login', 'users', u, null, null, u);
+        FV.Activity.record('login', 'users', u, remember ? { remember: true } : null, u.name, u);
         var to = FV.Session.get('url_intended');
         FV.Session.forget('url_intended');
         return FV.redirect(to ? '#' + to : FV.route('admin.dashboard'));

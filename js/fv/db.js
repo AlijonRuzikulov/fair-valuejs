@@ -596,7 +596,7 @@
                 user_email: email || (user ? user.email : null),
                 event: event,
                 category: EVENTS[event] || 'data',
-                subject_type: table ? (MORPH[table] || table) : null,
+                subject_type: table && row ? (MORPH[table] || table) : null,
                 subject_id: row ? row.id : null,
                 subject_label: String(label !== undefined && label !== null ? label : (row ? FV.titleOf(table, row) : '')).slice(0, 250),
                 changes: changes || null,

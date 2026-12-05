@@ -48,13 +48,103 @@
         attempt: function (email, password, remember) {
             var u = FV.DB.all('users').filter(function (x) { return String(x.email).toLowerCase() === email; })[0];
             if (!u || u.is_active === false || !FV.Auth.checkPassword(password, u.password)) return false;
-            session = { user_id: u.id, remember: !!remember };
+            // session()->regenerate(): a new id for the signed-in session.
+            session = { user_id: u.id, remember: !!remember, sid: newSessionId(), pw: u.password };
             writeSession();
+            saveSessionRow(u.id);
             return u;
         },
         checkPassword: function (plain, hash) { return !!hash && FV.hashPassword(plain) === hash; },
-        logout: function () { FV.Session.flush(); try { localStorage.removeItem(SKEY); } catch (e) { /* */ } }
+        logout: function () {
+            dropSessionRow(session.sid);
+            FV.Session.flush();
+            try { localStorage.removeItem(SKEY); } catch (e) { /* */ }
+        },
+        /** session()->getId() */
+        sessionId: function () { return session.sid || null; },
+        /**
+         * The session of each request (SESSION_DRIVER=database): a row that an administrator can end,
+         * that expires after SESSION_LIFETIME minutes, and EnsureUserIsActive for a deactivated account.
+         */
+        touch: function () {
+            if (!session.user_id || !FV.DB.data) return;
+            var now = Math.floor(Date.now() / 1000);
+            var row = session.sid ? sessionRow(session.sid) : null;
+            if (session.sid && (!row || row.last_activity < now - LIFETIME * 60)) {
+                // Ended on another device or expired: the request has a fresh, signed-out session.
+                var remember = session.remember, uid = session.user_id;
+                dropSessionRow(session.sid);
+                session = {};
+                writeSession();
+                try { localStorage.removeItem(SKEY); } catch (e) { /* */ }
+                // The "remember me" cookie signs the employee in again (SessionGuard::user() via the recaller).
+                var again = remember ? FV.DB.find('users', uid) : null;
+                if (again && again.is_active !== false) {
+                    session = { user_id: uid, remember: true, sid: newSessionId(), pw: again.password };
+                    writeSession();
+                    saveSessionRow(uid);
+                    FV.Activity.record('login', 'users', again, { remember: true }, again.name, again);
+                }
+                return;
+            }
+            var u = FV.DB.find('users', session.user_id);
+            // auth.session: the password was changed elsewhere, so this device is signed out.
+            if (u && session.pw && u.password !== session.pw) {
+                FV.Activity.record('session_ended', 'users', u, { reason: 'password_changed' }, u.name, u);
+                dropSessionRow(session.sid);
+                session = {};
+                writeSession();
+                try { localStorage.removeItem(SKEY); } catch (e) { /* */ }
+                return;
+            }
+            if (u && u.is_active === false) {
+                FV.Activity.record('session_ended', 'users', u, { reason: 'deactivated' }, u.name, u);
+                dropSessionRow(session.sid);
+                session = {};
+                writeSession();
+                try { localStorage.removeItem(SKEY); } catch (e) { /* */ }
+                flashNext.errors = { email: [FV.__('Your account has been deactivated.')] };
+                return;
+            }
+            if (!session.sid) { session.sid = newSessionId(); writeSession(); }
+            if (u && !session.pw) { session.pw = u.password; writeSession(); }
+            // The session is written when the request is over: the page still shows the previous action.
+            if (!row || now - row.last_activity >= 5) { var uid2 = session.user_id; setTimeout(function () { if (session.user_id === uid2) saveSessionRow(uid2); }, 0); }
+        },
+        /** AuthenticateSession::storePasswordHashInSession() after the response: a password changed on this device keeps it signed in. */
+        storePasswordHash: function () {
+            if (!session.user_id || !FV.DB.data) return;
+            var u = FV.DB.find('users', session.user_id);
+            if (u && session.pw !== u.password) { session.pw = u.password; writeSession(); }
+        }
     };
+
+    var LIFETIME = 120;
+    /** Str::random(40) */
+    function newSessionId() {
+        var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', out = '';
+        var bytes = new Uint32Array(40);
+        (window.crypto || window.msCrypto).getRandomValues(bytes);
+        for (var i = 0; i < 40; i++) out += chars.charAt(bytes[i] % 62);
+        return out;
+    }
+    function sessionRow(id) { return FV.DB.data ? FV.DB.table('sessions').filter(function (r) { return r.id === id; })[0] || null : null; }
+    function saveSessionRow(userId) {
+        if (!session.sid || !FV.DB.data) return;
+        var row = sessionRow(session.sid);
+        if (!row) { row = { id: session.sid }; FV.DB.table('sessions').push(row); }
+        row.user_id = userId;
+        row.ip_address = '127.0.0.1';
+        row.user_agent = navigator.userAgent;
+        row.payload = '';
+        row.last_activity = Math.floor(Date.now() / 1000);
+        FV.DB.save();
+    }
+    function dropSessionRow(id) {
+        if (!id || !FV.DB.data) return;
+        var rows = FV.DB.table('sessions'), row = sessionRow(id);
+        if (row) { rows.splice(rows.indexOf(row), 1); FV.DB.save(); }
+    }
 
     var GATES = {
         admin: function (u) { return FV.User.isMainAdmin(u); },
@@ -179,6 +269,29 @@
     FV.abortUnless = function (cond, status) { if (!cond) FV.abort(status || 403); };
     /** Gate::authorize() */
     FV.authorize = function (ability, item) { if (!FV.can(ability, item)) FV.abort(403); };
+    /**
+     * ThrottleRequests: every limit [key, max, seconds] is checked first, then each is hit; a count starts
+     * again when its time is over. onBlocked runs before the 429 (a named limiter's response()).
+     */
+    FV.rateLimit = function (limits, onBlocked) {
+        var c = FV.DB.data.cache = FV.DB.data.cache || {}, now = Date.now();
+        Object.keys(c).forEach(function (k) { if (k.indexOf('throttle:') === 0 && c[k] && c[k].reset <= now) delete c[k]; });
+        limits.forEach(function (l) {
+            var h = c['throttle:' + l[0]];
+            if (h && h.hits >= l[1]) { if (onBlocked) onBlocked(l); FV.DB.save(); FV.abort(429); }
+        });
+        limits.forEach(function (l) {
+            var key = 'throttle:' + l[0];
+            var h = c[key] || (c[key] = { hits: 0, reset: now + l[2] * 1000 });
+            h.hits++;
+        });
+        FV.DB.save();
+    };
+    /** The throttle:max,minutes,name middleware: a count per employee (or address). */
+    FV.throttle = function (name, max, minutes) {
+        var u = FV.Auth.user();
+        FV.rateLimit([[name + ':' + (u ? u.id : '127.0.0.1'), max, minutes * 60]]);
+    };
 
     /* ------------------------------------------------------------------ */
     /* Validation (the rules the controllers use)                          */
@@ -510,12 +623,14 @@
         }
         if (err instanceof HttpError) { showError(err.status); return; }
         console.error(err);
+        if (FV.Monitor) FV.Monitor.recordError(err);
         showError(500, err);
     }
     function lastPageHash() { return lastPage ? '#' + lastPage : null; }
 
     function showError(status, err) {
-        var titles = { 403: 'This action is unauthorized.', 404: 'Not Found', 419: 'Page Expired', 500: 'Server Error' };
+        FV._forcedLocale = null; // only the sign-in page itself is drawn in Latin
+        var titles = { 403: 'This action is unauthorized.', 404: 'Not Found', 419: 'Page Expired', 429: 'Too Many Requests', 500: 'Server Error' };
         document.title = status + ' — ' + FV.Setting.get('name');
         var title = FV.__(titles[status] || 'Server Error');
         var body = '<section class="card"><div class="card-body"><div class="empty"><span class="empty-icon">' + FV.icon('triangle-alert', 26) + '</span>' +
@@ -550,6 +665,7 @@
         FV.current = { flash: flashNext, errors: flashNext.errors || {}, old: flashNext.old || null };
         flashNext = {};
 
+        FV.Auth.touch();
         var m = match('GET', FV.request.path);
         if (!m) { lastPage = page; showError(404); return; }
 
@@ -695,6 +811,7 @@
     function dispatch(method, path, query, input, form, submitter) {
         var qs = FV.buildQuery ? FV.buildQuery(query) : '';
         FV.requestLine = method + ' ' + path + (qs ? '?' + qs : '');
+        FV.Auth.touch();
         var m = match(method, path);
         if (!m) { showError(404); return; }
         if (m.route.opts.auth !== false && !FV.Auth.check()) { FV.go(FV.route('login')); return; }
@@ -705,6 +822,7 @@
         }
         var res;
         try { res = m.route.handler(m.params, input, { query: query, form: form, submitter: submitter }); } catch (err) { handleError(err); return; }
+        FV.Auth.storePasswordHash();
         Promise.resolve(res).then(function (r) {
             if (follow(r)) return;
             if (r && (r.content || typeof r === 'string')) { draw(r); window.scrollTo(0, 0); return; }
