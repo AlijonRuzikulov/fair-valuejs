@@ -186,9 +186,9 @@
         }
 
         html += '<section class="card"><nav class="tabs" aria-label="' + t('Category') + '">' +
-            '<a href="' + FV.urlWith({ category: null, event: null, page: null }) + '" class="' + FV.cls('tab', { 'is-active': !category }) + '">' + t('All') + '</a>';
+            '<a href="' + FV.fullUrlWithQuery({ category: null, event: null, page: null }) + '" class="' + FV.cls('tab', { 'is-active': !category }) + '">' + t('All') + '</a>';
         FV.Activity.CATEGORIES.forEach(function (cat) {
-            html += '<a href="' + FV.urlWith({ category: cat, event: null, page: null }) + '" class="' + FV.cls('tab', { 'is-active': category === cat }) + '">' +
+            html += '<a href="' + FV.fullUrlWithQuery({ category: cat, event: null, page: null }) + '" class="' + FV.cls('tab', { 'is-active': category === cat }) + '">' +
                 FV.icon(CATEGORY_ICONS[cat], 15) + ' ' + e(FV.Activity.categoryLabel(cat)) +
                 (counts[cat] ? '<span class="tab-count" title="' + t('in 24 hours') + '">' + counts[cat] + '</span>' : '') + '</a>';
         });

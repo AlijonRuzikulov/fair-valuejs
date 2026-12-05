@@ -590,8 +590,8 @@
     }
 
     /* objects/_activity */
-    function activityCard(table, item) {
-        var list = FV.Activity.of(table, item).filter(function (a) { return a.event !== 'viewed'; }).slice(0, 15);
+    function activityCard(table, item, limit) {
+        var list = FV.Activity.of(table, item).filter(function (a) { return a.event !== 'viewed'; }).slice(0, limit || 15);
         if (!list.length) return '';
         return X.card({ title: FV.__('History'), icon: 'history' }, '<ul class="timeline">' + list.map(function (a) {
             var changes = a.event === 'updated' && a.changes && typeof a.changes === 'object' ? Object.keys(a.changes) : [];

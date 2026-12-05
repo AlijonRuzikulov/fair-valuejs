@@ -613,6 +613,13 @@
         return '#' + FV.request.path + (s ? '?' + s : '');
     };
 
+    /** request()->fullUrlWithQuery(): null values dropped, empty ones kept, and the "?" even when nothing is left. */
+    FV.fullUrlWithQuery = function (params) {
+        var current = FV.request.query || {};
+        var q = Object.keys(current).length ? Object.assign({}, current, params) : Object.assign({}, params);
+        return '#' + FV.request.path + '?' + buildQuery(q);
+    };
+
     /* ------------------------------------------------------------------ */
     /* Misc                                                                */
     /* ------------------------------------------------------------------ */

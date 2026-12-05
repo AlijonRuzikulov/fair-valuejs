@@ -26,7 +26,7 @@
     FV.TABLE_OF = TABLE_OF;
 
     /** Tables whose changes go to the audit log (LogsActivity). */
-    var LOGGED = ['clients', 'real_estates', 'assets', 'vehicles', 'other_assets', 'damage_cases', 'car_models', 'spare_parts', 'small_parts', 'repair_norms'];
+    var LOGGED = ['clients', 'real_estates', 'assets', 'vehicles', 'other_assets', 'damage_cases', 'car_models', 'spare_parts', 'small_parts', 'repair_norms', 'leads'];
     var IGNORED = ['updated_at', 'created_at', 'deleted_at', 'remember_token', 'password', 'verify_code'];
 
     var DB = FV.DB = { data: null, muted: false };
