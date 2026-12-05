@@ -191,6 +191,7 @@
     /** A line of lang/xx/validation.php with its replacements. */
     FV.validationMessage = function (rule, repl) { return FV.__(vline(rule) || ('validation.' + rule), repl || {}); };
 
+    FV.attributeName = function (field, names) { return attrName(field, names); };
     function attrName(field, names) {
         if (names && names[field]) return names[field];
         field = String(field).replace(/\.\*/g, '');
@@ -238,7 +239,7 @@
                         case 'email': if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value))) bad = message('email'); break;
                         case 'numeric': if (!FV.isNumeric(normNum(value))) bad = message('numeric'); break;
                         case 'integer': if (!/^-?\d+$/.test(String(normNum(value)))) bad = message('integer'); break;
-                        case 'boolean': if (['0', '1', 0, 1, true, false, 'true', 'false'].indexOf(value) < 0) bad = message('boolean'); break;
+                        case 'boolean': if (['0', '1', 0, 1, true, false].indexOf(value) < 0) bad = message('boolean'); break;
                         case 'array': if (!Array.isArray(value) && typeof value !== 'object') bad = message('array'); break;
                         case 'date': if (isNaN(FV.date.parse(value))) bad = message('date'); break;
                         case 'in': if (params.indexOf(String(value)) < 0) bad = message('in'); break;
