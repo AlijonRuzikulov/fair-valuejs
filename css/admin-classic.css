@@ -1,0 +1,709 @@
+/* ==========================================================================
+   Fair Value — admin panel, classic look
+   The layout of the valuation portal the appraisers work in every day
+   (a Light Bootstrap Dashboard style): a coloured menu with uppercase items
+   (light blue, or orange as on the portal), a white top bar, a light grey
+   page and flat white cards. Loaded after admin.css; Settings choose the
+   colour or switch back to the modern look.
+   ========================================================================== */
+
+body.theme-classic {
+  --font: 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+  --ink: #333;
+  --ink-2: #565656;
+  --muted: #9a9a9a;
+  --faint: #b3b3b3;
+  --line: #e3e3e3;
+  --line-2: #ececec;
+  --bg: #f4f4f6;
+  --card: #fff;
+
+  /* The colour of the menu and the accents: light blue by default. */
+  --accent: #1dc7ea;
+  --accent-end: #4091ff;
+  --accent-strong: #1a8fd8;
+  --accent-ink: #0b6d93;
+  --accent-soft: #e5f6fd;
+  --accent-ring: rgba(29, 199, 234, .25);
+  --accent-head: linear-gradient(to right, var(--accent) 0%, var(--accent-end) 100%);
+
+  --brand: var(--accent-strong);
+  --brand-1: var(--accent);
+  --brand-2: var(--accent-strong);
+  --brand-3: var(--accent-end);
+  --brand-strong: var(--accent-strong);
+  --brand-ink: var(--accent-ink);
+  --brand-soft: var(--accent-soft);
+  --brand-ring: var(--accent-ring);
+  --grad: var(--accent);
+  --grad-soft: var(--accent-soft);
+
+  --c-green: #87cb16;
+  --c-blue: #447df7;
+  --c-cyan: #1dc7ea;
+  --c-orange: #ffa534;
+  --c-red: #fb404b;
+  --c-yellow: #ffc107;
+
+  --success: #5f9a00;
+  --success-soft: #eef8de;
+  --warning: #a46b00;
+  --warning-soft: #fff6dc;
+  --info: #0e9cbb;
+  --info-soft: #e2f8fd;
+  --danger: #e0313c;
+  --danger-soft: #ffe8e9;
+  --neutral-soft: #f3f3f3;
+
+  --radius: 4px;
+  --radius-sm: 4px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .05), 0 0 0 1px rgba(63, 63, 68, .1);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 0 0 1px rgba(63, 63, 68, .1);
+  --shadow-lg: 1px 2px 6px rgba(0, 0, 0, .125), 0 0 0 1px rgba(0, 0, 0, .05);
+  --glow: none;
+
+  --sidebar-w: 260px;
+  --topbar-h: 62px;
+
+  color: var(--ink);
+  background: var(--bg);
+}
+
+/* Orange, as on the valuation portal (Settings). */
+body.theme-classic.accent-orange {
+  --accent: #ffa534;
+  --accent-end: #ff5221;
+  --accent-strong: #f0821a;
+  --accent-ink: #b85d00;
+  --accent-soft: #fff3e2;
+  --accent-ring: rgba(255, 165, 52, .25);
+  --accent-head: #87cb16;
+}
+
+/* --- Menu: coloured, uppercase items, a letter before each sub-item ----- */
+
+.theme-classic .sidebar {
+  color: #fff;
+  background: linear-gradient(to bottom, var(--accent) 0%, var(--accent-end) 100%);
+  border-right: 0;
+  scrollbar-color: rgba(255, 255, 255, .35) transparent;
+}
+.theme-classic .sidebar-brand {
+  justify-content: center;
+  margin: 0 15px;
+  padding: 20px 0 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, .25);
+}
+.theme-classic .sidebar-brand svg,
+.theme-classic .sidebar-brand small { display: none; }
+.theme-classic .sidebar-brand strong { font-size: 18px; font-weight: 400; letter-spacing: .06em; text-align: center; }
+
+.theme-classic .nav { gap: 0; padding: 10px 0 16px; }
+.theme-classic .nav-section {
+  margin: 18px 30px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, .8);
+}
+.theme-classic .nav-link {
+  gap: 12px;
+  min-height: 0;
+  margin: 4px 15px;
+  padding: 8px 15px;
+  border-radius: 4px;
+  color: #fff;
+  opacity: .9;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+.theme-classic .nav-ico { width: 30px; height: 30px; border-radius: 0; background: none !important; color: #fff !important; }
+.theme-classic .nav-ico svg { width: 24px; height: 24px; }
+.theme-classic .nav-link:hover { background: rgba(255, 255, 255, .13); color: #fff; opacity: 1; }
+.theme-classic .nav-link.is-active,
+.theme-classic .nav-link.is-current { background: rgba(255, 255, 255, .23); color: #fff; opacity: 1; box-shadow: none; }
+.theme-classic .nav-link.is-active .nav-ico { background: none; }
+.theme-classic .nav-caret { opacity: 1; }
+.theme-classic .nav-badge { background: #fff; color: var(--accent-strong); }
+.theme-classic .nav-link.is-active .nav-badge { color: var(--accent-strong); }
+.theme-classic .nav-sub { margin: 0 0 4px; padding: 0; }
+.theme-classic .nav-sublink {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 15px;
+  padding: 7px 15px;
+  border-radius: 4px;
+  color: #fff;
+  opacity: .9;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+.theme-classic .nav-sublink::before { display: none; }
+.theme-classic .nav-mini { display: inline-block; flex: none; width: 30px; text-align: center; font-size: 13px; }
+.theme-classic .nav-sublink:hover { background: rgba(255, 255, 255, .13); color: #fff; opacity: 1; }
+.theme-classic .nav-sublink.is-active { background: rgba(255, 255, 255, .23); color: #fff; opacity: 1; }
+.theme-classic .sidebar-site { border-radius: 4px; border-color: rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .12); color: #fff; font-weight: 500; }
+.theme-classic .sidebar-site:hover { background: rgba(255, 255, 255, .2); }
+
+/* --- Top bar: page title on the left, rates, language and user on the right */
+
+.theme-classic .topbar {
+  min-height: var(--topbar-h);
+  padding: 10px 30px;
+  background: #fff;
+  backdrop-filter: none;
+  border-bottom: 1px solid rgba(0, 0, 0, .1);
+}
+.theme-classic .page-heading { gap: 12px; }
+.theme-classic .page-icon { width: 32px; height: 32px; background: var(--accent); box-shadow: none; }
+.theme-classic .page-icon svg { width: 16px; height: 16px; }
+.theme-classic .page-heading h1 { font-size: 19px; font-weight: 400; color: #888; }
+.theme-classic .page-heading p { font-size: 12px; color: #9a9a9a; }
+.theme-classic .tool-btn,
+.theme-classic .user-btn { border-radius: 4px; font-weight: 400; color: #555; }
+.theme-classic .currency .tool-btn strong { font-weight: 400; color: #555; }
+.theme-classic .avatar { display: none; }
+.theme-classic .user-meta strong { font-size: 13px; font-weight: 400; }
+.theme-classic .role-chip { margin-top: 2px; border-radius: 3px; background: var(--accent-strong); font-weight: 500; }
+.theme-classic .dropdown-menu { border: 0; border-radius: 10px; box-shadow: var(--shadow-lg); }
+.theme-classic .dropdown-item { border-radius: 0; font-weight: 400; color: #333; }
+.theme-classic .dropdown-item:hover { background: #f5f5f5; }
+.theme-classic .dropdown-item.is-active { background: #f5f5f5; color: #333; font-weight: 500; }
+
+/* --- Page and cards ---------------------------------------------------- */
+
+.theme-classic .content { padding: 24px 30px; gap: 24px; }
+.theme-classic .footer { padding: 14px 30px 20px; color: #9a9a9a; }
+.theme-classic .back-link { font-weight: 400; color: #888; }
+.theme-classic .card { border: 0; border-radius: 4px; box-shadow: var(--shadow); }
+.theme-classic .card-head { min-height: 0; padding: 16px 15px 8px; border-bottom: 0; }
+.theme-classic .card-title { gap: 8px; font-size: 20px; font-weight: 300; color: #333; }
+.theme-classic .card-title .icon { display: none; }
+.theme-classic .card-body { padding: 15px; }
+.theme-classic .card-foot { border-top: 1px solid #ececec; }
+
+.theme-classic .hero-card { border-radius: 4px; background: #fff; color: #333; box-shadow: var(--shadow); }
+.theme-classic .hero-card::before,
+.theme-classic .hero-card::after { display: none; }
+.theme-classic .hero-card .label { color: #9a9a9a; opacity: 1; font-weight: 400; }
+.theme-classic .hero-card .value { font-weight: 400; color: #333; }
+.theme-classic .hero-card .sub { color: #9a9a9a; opacity: 1; }
+.theme-classic .hero-card .split { border-top-color: #ececec; }
+.theme-classic .hero-card .split-row span:first-child { color: #9a9a9a; opacity: 1; }
+
+.theme-classic .stat::after { display: none; }
+.theme-classic .stat-icon { border-radius: 4px; background: var(--accent); box-shadow: none; }
+.theme-classic .stat-icon.green { background: var(--c-green); }
+.theme-classic .stat-icon.blue { background: var(--c-cyan); }
+.theme-classic .stat-icon.violet { background: var(--c-blue); }
+.theme-classic .stat-icon.amber { background: #ffa534; }
+.theme-classic .stat-label { font-weight: 400; color: #9a9a9a; }
+/* Columns of the dashboard chart in the colour of the menu. */
+.theme-classic .chart #bar-past stop { stop-color: color-mix(in srgb, var(--accent) 45%, #fff); }
+.theme-classic .chart #bar-now stop:first-child { stop-color: var(--accent); }
+.theme-classic .chart #bar-now stop:last-child { stop-color: var(--accent-end); }
+.theme-classic .stat-value { font-weight: 300; }
+
+/* --- Buttons: outlined grey by default, filled colours for actions ------ */
+
+.theme-classic .btn {
+  height: 38px;
+  padding: 0 16px;
+  border: 2px solid #888;
+  border-radius: 4px;
+  background: transparent;
+  color: #888;
+  font-size: 14px;
+  font-weight: 400;
+}
+.theme-classic .btn:hover { border-color: #666; background: transparent; color: #666; }
+.theme-classic .btn-primary,
+.theme-classic .btn-primary:hover { border-color: var(--c-green); background: var(--c-green); color: #fff; box-shadow: none; filter: none; }
+.theme-classic .btn-primary:hover { opacity: .9; }
+.theme-classic .btn-dark,
+.theme-classic .btn-dark:hover { border-color: var(--c-cyan); background: var(--c-cyan); color: #fff; }
+.theme-classic .btn-ghost { border-color: transparent; color: #888; }
+.theme-classic .btn-ghost:hover { border-color: transparent; background: #f3f3f3; }
+.theme-classic .btn-danger { border-color: var(--c-red); color: var(--c-red); }
+.theme-classic .btn-danger:hover { border-color: var(--c-red); background: var(--c-red); color: #fff; }
+.theme-classic .btn-sm { height: 30px; padding: 0 10px; border-width: 1px; font-size: 12px; }
+.theme-classic .btn-icon { width: 34px; padding: 0; }
+.theme-classic .btn-sm.btn-icon { width: 30px; }
+.theme-classic .row-actions .btn { border-color: transparent; }
+.theme-classic .btn-info, .theme-classic .btn-info:hover { border-color: var(--c-cyan); background: var(--c-cyan); color: #fff; }
+.theme-classic .btn-success, .theme-classic .btn-success:hover { border-color: var(--c-green); background: var(--c-green); color: #fff; }
+.theme-classic .btn-warning, .theme-classic .btn-warning:hover { border-color: #ffa534; background: #ffa534; color: #fff; }
+.theme-classic .btn-fill-danger, .theme-classic .btn-fill-danger:hover { border-color: var(--c-red); background: var(--c-red); color: #fff; }
+.theme-classic .pdf-buttons .btn { justify-content: center; border-color: var(--c-cyan); background: var(--c-cyan); color: #fff; font-weight: 700; }
+.theme-classic .pdf-buttons .btn:hover { opacity: .9; }
+
+/* --- Forms: small grey uppercase labels, plain inputs ------------------ */
+
+.theme-classic .field label:not(.check, .check-inline),
+.theme-classic .field legend { font-size: 12px; font-weight: 400; letter-spacing: 0; color: #9a9a9a; }
+.theme-classic .req { color: var(--c-red); }
+.theme-classic .input { height: 40px; border: 1px solid #e3e3e3; border-radius: 4px; color: #565656; }
+.theme-classic textarea.input { height: auto; }
+.theme-classic .input:hover { border-color: #d0d0d0; }
+.theme-classic .input:focus { border-color: #aaa; box-shadow: none; }
+.theme-classic .input[readonly] { background: #f5f5f5; }
+.theme-classic .check-box { border-radius: 3px; }
+.theme-classic .check input:checked + .check-box { border-color: var(--c-cyan); background: var(--c-cyan); }
+.theme-classic .segmented { border-radius: 4px; }
+.theme-classic .segmented span { border-radius: 4px; }
+.theme-classic .search-box button { border-radius: 4px; background: var(--c-cyan); }
+
+/* --- Tables, badges, chips, tabs, pages ---------------------------------- */
+
+.theme-classic .table th {
+  background: transparent;
+  border-bottom: 1px solid #ddd;
+  color: #9a9a9a;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.theme-classic .table td { border-bottom: 1px solid #ececec; }
+.theme-classic .table tbody tr:hover { background: #fafafa; }
+.theme-classic .cell-title { font-weight: 700; }
+.theme-classic a.cell-title:hover { color: var(--accent-strong); }
+.theme-classic .list-total { font-weight: 400; color: #9a9a9a; }
+
+/* The list of the valuation portal: filters without buttons, the total and "Qo'shish" on the right, the process column. */
+.theme-classic .portal-filters .field-label-space { display: block; height: 18px; }
+.theme-classic .portal-list-toolbar { justify-content: flex-end; gap: 14px; border-bottom: 0; }
+.theme-classic .portal-list-toolbar .list-total { font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: uppercase; color: #9a9a9a; }
+.theme-classic .list-card .table th,
+.theme-classic .list-card .table td { padding-right: 8px; padding-left: 8px; font-size: 13px; }
+.theme-classic .list-card .table .cell-title { font-size: 14px; }
+.theme-classic .list-card .table .chip { padding: 2px 6px; font-size: 12px; }
+/* A row of the portal's real estate list: lines of label and value in each cell. */
+.theme-classic .portal-row td { vertical-align: middle; font-size: 12px; }
+.theme-classic .row-id strong { display: block; margin-top: 4px; font-size: 12px; color: #333; }
+.theme-classic .portal-row td,
+.theme-classic .list-card .table th { padding-right: 4px; padding-left: 4px; }
+/* The headings of the portal's lists are small capitals. */
+.theme-classic .list-card .table th { font-size: 11px; }
+.theme-classic .row-object { min-width: 120px; max-width: 180px; }
+.theme-classic .row-object .cell-title { font-size: 13px; }
+.theme-classic .row-address { display: block; margin: 2px 0 4px; color: var(--c-green); }
+.theme-classic .row-object em { display: block; color: #555; }
+.theme-classic .row-lines { max-width: 128px; }
+/* The lines of a cell, one under the other; a status badge in it keeps its own shape and colours. */
+.theme-classic .row-lines > span:not(.badge) { display: block; margin: 1px 0; color: #555; }
+.theme-classic .row-lines b { color: #333; }
+.theme-classic .row-approaches span { text-align: center; }
+.theme-classic .row-approaches b { display: block; }
+.theme-classic .row-lines .badge { margin: 1px 2px 1px 0; font-style: normal; font-size: 10px; white-space: normal; }
+.theme-classic .row-status { max-width: 96px; text-align: center; }
+.theme-classic .row-lines.row-status > span.row-date { color: var(--c-cyan); }
+.theme-classic .row-persons { min-width: 110px; max-width: 150px; }
+.theme-classic .row-sign { max-width: 92px; font-size: 11px !important; }
+.theme-classic .row-sign b { color: var(--c-green); }
+.theme-classic .row-buttons { text-align: center; }
+.theme-classic .row-buttons .btn { display: flex; margin: 3px auto; }
+
+.theme-classic .badge { gap: 4px; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+.theme-classic .badge-success { background: var(--c-green); color: #fff; }
+.theme-classic .badge-warning { background: var(--c-yellow); color: #333; }
+.theme-classic .badge-info { background: var(--c-cyan); color: #fff; }
+.theme-classic .badge-brand { background: var(--accent-strong); color: #fff; }
+.theme-classic .badge-muted { background: #e3e3e3; color: #565656; }
+.theme-classic .badge-danger { background: var(--c-red); color: #fff; }
+.theme-classic .chip { border-radius: 4px; font-weight: 400; }
+.theme-classic .chip-brand { background: var(--accent-soft); color: var(--accent-ink); }
+
+.theme-classic .tab { font-weight: 400; }
+.theme-classic .tab.is-active { color: #333; border-bottom-color: var(--accent); }
+.theme-classic .page-link { border-radius: 4px; }
+.theme-classic .page-link.is-active { background: var(--accent-strong); color: #fff; }
+
+.theme-classic .detail { border-bottom: 1px dashed #ddd; }
+.theme-classic .detail dt { font-weight: 400; color: #9a9a9a; letter-spacing: 0; }
+.theme-classic .approach-bar-fill { background: var(--accent); }
+.theme-classic .empty-icon { background: var(--accent-soft); color: var(--accent-strong); }
+
+.theme-classic .toast { border-radius: 4px; font-weight: 400; }
+.theme-classic .toast-success { background: var(--c-green); color: #fff; }
+.theme-classic .toast-error { background: var(--c-red); color: #fff; }
+.theme-classic .security-note { border-radius: 4px; }
+
+.theme-classic .prep-steps { border-radius: 4px; box-shadow: var(--shadow); border: 0; }
+.theme-classic .prep-steps a { border-radius: 4px; }
+.theme-classic .prep-steps a:hover,
+.theme-classic .prep-steps a.is-current { background: var(--accent-soft); }
+
+/* ---------- Real estate page laid out as on the valuation portal ---------- */
+
+.theme-classic .portal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+
+.theme-classic .portal-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+
+/* The card of the portal: its head with a line under it, two columns of fields, the folds inside. */
+.theme-classic .portal-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 15px 12px; border-bottom: 1px solid #ececec; }
+.theme-classic .portal-card-head h2 { font-size: 22px; font-weight: 300; color: #333; }
+.theme-classic .portal-card-body { padding: 15px; }
+.theme-classic .portal-card-body + .portal-card-body { padding-top: 0; }
+.theme-classic .portal-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 30px; align-items: start; }
+.theme-classic .portal-col { min-width: 0; align-content: start; }
+.theme-classic .portal-fold { margin-top: 22px; }
+.theme-classic .portal-fold > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px dashed #c8c8c8;
+  font-size: 18px;
+  font-weight: 400;
+  color: #333;
+  cursor: pointer;
+  list-style: none;
+}
+.theme-classic .portal-fold > summary::-webkit-details-marker { display: none; }
+.theme-classic .portal-fold > summary::before { content: '🡇'; display: inline-block; font-weight: 700; color: #222; transition: transform .15s ease; }
+.theme-classic .portal-fold:not([open]) > summary::before { transform: rotate(-90deg); }
+.theme-classic .portal-fold > .portal-fields,
+.theme-classic .portal-fold > .portal-body { padding: 16px 0 0; }
+
+/* Ticks and radios as on the portal: small native boxes, the words in Title Case. */
+.theme-classic .tick { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12px; font-weight: 400; color: #666; text-transform: capitalize; cursor: pointer; }
+.theme-classic .tick input { width: 14px; height: 14px; margin: 0; accent-color: var(--c-cyan); }
+.theme-classic .tick-caps { text-transform: uppercase; }
+.theme-classic .portal-ticks { min-width: 0; margin: 0; padding: 0; border: 0; }
+.theme-classic .tick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 26px; }
+.theme-classic .tick-row .tick { margin-top: 2px; }
+.theme-classic .tick-row select { width: auto; min-width: 200px; }
+.theme-classic .label-alert { margin-left: 2px; text-transform: uppercase; color: var(--c-red); }
+.theme-classic .input-row.joined { gap: 0; }
+.theme-classic .input-row.joined .input { border-radius: 4px 0 0 4px; }
+.theme-classic .input-row.joined .btn { border-radius: 0 4px 4px 0; font-weight: 700; }
+.theme-classic .input-select { padding-right: 34px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23333' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center; }
+.theme-classic .contract-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 12px; font-size: 16px; color: #333; }
+.theme-classic .contract-line label { font-size: 16px !important; color: #333 !important; text-transform: none !important; }
+.theme-classic .input-plain { width: 140px; padding: 0 2px; border: 0; border-bottom: 1px dashed #c8c8c8; background: none; font: inherit; color: #333; }
+.theme-classic .input-plain:focus { border-bottom-color: var(--accent-strong); outline: none; }
+.theme-classic .number-box { display: grid; gap: 18px; padding: 10px 10px 22px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; color: #333; }
+.theme-classic .number-box span { font-size: 12px; text-transform: uppercase; color: #9a9a9a; }
+.theme-classic .number-box .number-next { font-size: 13px; text-transform: none; color: #b3b3b3; }
+.theme-classic .total-area-row { display: flex; align-items: center; gap: 10px 14px; }
+.theme-classic .total-area-row .input { flex: 0 1 50%; }
+.theme-classic .total-area-row .tick { margin: 0; }
+.theme-classic .btn-group { display: inline-flex; flex-wrap: wrap; max-width: 100%; }
+.theme-classic .btn-group .btn { height: auto; min-height: 38px; white-space: normal; }
+.theme-classic .btn-group .btn { border-radius: 0; font-weight: 700; }
+.theme-classic .btn-group .btn:first-child { border-radius: 4px 0 0 4px; }
+.theme-classic .btn-group .btn:last-child { border-radius: 0 4px 4px 0; }
+
+/* The map of the portal: the map only, the layers and a search button on it. */
+.theme-classic .map-compact { position: relative; }
+.theme-classic .map-compact .map-canvas { height: 240px; border-radius: 0; }
+.theme-classic .map-compact .map-search { position: absolute; z-index: 1001; top: 10px; left: 56px; right: 10px; padding: 6px; border-radius: 4px; background: #fff; box-shadow: var(--shadow-lg); }
+.theme-classic .map-compact .map-search[hidden] { display: none; }
+.theme-classic .map-compact .map-results { position: absolute; z-index: 1001; top: 64px; left: 56px; right: 10px; }
+.theme-classic .map-compact .leaflet-control-layers { font-size: 11px; text-transform: uppercase; }
+.theme-classic .map-search-button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 2px solid rgba(0, 0, 0, .2); background: #fff; color: #333; cursor: pointer; }
+
+/* "Mobil ilova orqali ma'lumot olish": the code that opens this page on a phone. */
+.theme-classic .mobile-pop { position: relative; }
+.theme-classic .mobile-pop > summary { list-style: none; }
+.theme-classic .mobile-pop > summary::-webkit-details-marker { display: none; }
+.theme-classic .mobile-pop-body {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  width: min(330px, calc(100vw - 48px));
+  padding: 14px;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  color: #555;
+}
+.theme-classic .mobile-pop-body .qr { flex: none; width: 120px; height: 120px; }
+.theme-classic .mobile-pop-body .qr svg, .theme-classic .mobile-pop-body .qr canvas { width: 100%; height: 100%; }
+
+.theme-classic .label-note { text-transform: none; color: #b3b3b3; }
+.theme-classic .input-row { display: flex; gap: 8px; }
+.theme-classic .input-row .input { flex: 1; min-width: 0; }
+.theme-classic .input-row .btn { flex: none; height: 40px; }
+.theme-classic .link-sm { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--accent-strong); }
+.theme-classic .portal-map-title { margin-bottom: 8px; font-size: 12px; text-transform: uppercase; color: #9a9a9a; }
+.theme-classic .portal-map .map-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* The four steps: done green, the current one orange, the rest grey. */
+.theme-classic .portal-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(100%, 720px); margin: 0 auto; padding: 0; list-style: none; counter-reset: none; }
+.theme-classic .portal-steps li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 6px; text-align: center; }
+.theme-classic .portal-steps li + li::before {
+  content: '';
+  position: absolute;
+  top: 16px;
+  right: calc(50% + 17px);
+  left: calc(-50% + 17px);
+  height: 1px;
+  background: #555;
+}
+.theme-classic .portal-steps li.is-done + li::before { background: var(--c-green); }
+.theme-classic .portal-step-num {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #555;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 400;
+  color: #333;
+}
+.theme-classic .portal-steps li.is-done .portal-step-num { border-color: var(--c-green); background: var(--c-green); color: #fff; }
+.theme-classic .portal-steps li.is-current .portal-step-num { border-color: var(--accent); background: var(--accent); color: #fff; }
+.theme-classic .portal-step-label { font-size: 11px; font-weight: 500; text-transform: uppercase; color: #777; }
+.theme-classic .portal-steps li.is-current .portal-step-label { color: #333; font-weight: 500; }
+
+/* Folding sections: "⬇ Title" bars. */
+.theme-classic .portal-section { border-radius: 4px; background: #fff; box-shadow: var(--shadow); }
+.theme-classic .portal-section > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 14px 18px;
+  font-size: 17px;
+  font-weight: 400;
+  color: #333;
+  cursor: pointer;
+  list-style: none;
+}
+.theme-classic .portal-section > summary::-webkit-details-marker { display: none; }
+.theme-classic .portal-section > summary::before { content: '⬇'; display: inline-block; color: var(--accent-strong); transition: transform .15s ease; }
+.theme-classic .portal-section:not([open]) > summary::before { transform: rotate(-90deg); }
+.theme-classic .portal-section > summary:hover { background: #fafafa; }
+.theme-classic .portal-section[open] > summary { border-bottom: 1px solid #ececec; }
+.theme-classic .portal-body { padding: 16px 18px 18px; }
+.theme-classic .portal-body.form-grid { display: grid; }
+.theme-classic .portal-count { padding: 1px 7px; border-radius: 10px; background: #e3e3e3; font-size: 12px; color: #565656; }
+.theme-classic .portal-refused { font-size: 14px; color: var(--c-red); }
+.theme-classic .portal-sum { margin-left: auto; font-weight: 700; color: #333; }
+
+/* Cards of the shared parts inside a section: flat, their title is the section's. */
+.theme-classic .portal-cards-flat { display: grid; gap: 16px; }
+.theme-classic .portal-cards-flat > .card,
+.theme-classic .portal-cards-flat > .stack > .card { box-shadow: none; }
+.theme-classic .portal-cards-flat > .card > .card-head { padding: 0 0 8px; }
+.theme-classic .portal-cards-flat > .card > .card-head .card-title { display: none; }
+.theme-classic .portal-cards-flat > .card > .card-head .card-actions { margin-left: 0; }
+.theme-classic .portal-cards-flat > .card > .card-body { padding: 0; }
+
+.theme-classic .portal-form fieldset,
+.theme-classic .portal-value fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.theme-classic .portal-form fieldset.portal-body { padding: 16px 18px 18px; }
+.theme-classic .portal-sub { margin-top: 16px; border-top: 1px dashed #e3e3e3; }
+.theme-classic .portal-sub > summary { padding: 12px 0; font-size: 14px; color: #888; cursor: pointer; }
+.theme-classic .portal-box { padding: 12px 14px 4px; border: 1px solid #e3e3e3; border-radius: 4px; background: #fcfcfc; }
+.theme-classic .portal-index { display: flex; flex-flow: row wrap; align-items: center; gap: 10px 18px; }
+.theme-classic .portal-index-value { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #666; }
+.theme-classic .portal-index-value[hidden] { display: none; }
+.theme-classic .portal-index-value label { font-size: 13px !important; text-transform: none; color: #666 !important; }
+.theme-classic .portal-index-value .input-sm { width: 90px; height: 30px; }
+.theme-classic .portal-act-buttons { flex-direction: row; margin-top: 4px; }
+
+.theme-classic .portal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.theme-classic .portal-actions-end { justify-content: flex-end; margin-top: 0; }
+.theme-classic .portal-refuse { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px dashed #e3e3e3; }
+.theme-classic .portal-refuse .input { flex: 1 1 260px; }
+.theme-classic .portal-reason-text { margin-bottom: 12px; color: #666; }
+.theme-classic .portal-table tfoot td { font-weight: 700; }
+.theme-classic .portal-table .num { text-align: right; }
+.theme-classic .portal-value { margin-top: 16px; }
+.theme-classic .portal-value-actions { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-start; align-self: start; gap: 8px; padding-top: 26px; }
+
+.theme-classic .portal-files { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.theme-classic .portal-files .btn { height: auto; min-height: 38px; padding: 8px 12px; white-space: normal; line-height: 1.25; text-align: center; }
+
+/* "Holat" and "Tarixi" with coloured heads (green with the orange menu, as on the portal). */
+.theme-classic .portal-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; align-items: start; }
+.theme-classic .card-accent > .card-head { padding: 12px 15px; border-radius: 4px 4px 0 0; background: var(--accent-head); }
+.theme-classic .card-accent > .card-head .card-title { font-size: 16px; font-weight: 400; color: #fff; }
+.theme-classic .card-accent > .card-head .card-actions { color: #fff; font-size: 13px; }
+.theme-classic .card-accent > .card-head .badge { background: #fff; color: #333; }
+.theme-classic .portal-reason > summary { list-style: none; }
+.theme-classic .portal-reason > summary::-webkit-details-marker { display: none; }
+.theme-classic .portal-reason[open] > summary { opacity: .85; }
+
+.theme-classic .portal-reason { position: relative; }
+.theme-classic .portal-reason .approval-reason { position: absolute; z-index: 10; bottom: calc(100% + 8px); right: 0; display: flex; gap: 8px; width: min(380px, calc(100vw - 48px)); padding: 10px; border-radius: 4px; background: #fff; box-shadow: var(--shadow-lg); }
+.theme-classic .portal-reason .approval-reason .input { flex: 1; }
+.theme-classic .portal-bottom { justify-content: flex-end; align-items: center; margin-top: 0; }
+.theme-classic .portal-delete { margin-left: 8px; }
+
+/* The four confirmations of "Holat". */
+.theme-classic .sign-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; color: #555; }
+.theme-classic .sign-rows { display: grid; margin: 0 0 12px; padding: 0; list-style: none; }
+.theme-classic .sign-rows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 9px 0; border-bottom: 1px solid #ececec; font-size: 13px; color: #333; }
+.theme-classic .sign-state { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.theme-classic .sign-state small { color: #9a9a9a; }
+.theme-classic .portal-notice .code { margin-left: auto; font-weight: 700; letter-spacing: .05em; }
+.theme-classic .portal-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 4px; background: var(--accent-strong); color: #fff; }
+
+@media (max-width: 720px) {
+  .theme-classic .portal-steps { grid-template-columns: 1fr 1fr; row-gap: 16px; }
+  .theme-classic .portal-steps li:nth-child(3)::before { display: none; }
+  .theme-classic .portal-section > summary { padding: 12px 14px; font-size: 16px; }
+  .theme-classic .portal-cols { grid-template-columns: 1fr; }
+  .theme-classic .total-area-row { flex-wrap: wrap; }
+  .theme-classic .total-area-row .input { flex-basis: 100%; }
+  .theme-classic .portal-body { padding: 14px; }
+  /* The long label of the mobile application button (Russian) wraps inside the screen. */
+  .theme-classic .mobile-pop { max-width: 100%; }
+  .theme-classic .mobile-pop > summary { height: auto; min-height: 40px; padding-top: 8px; padding-bottom: 8px; white-space: normal; text-align: left; }
+}
+
+/* Tick labels inside fields keep the portal's Title Case (the field labels above them are in capitals). */
+.theme-classic .field label.tick { font-size: 12px; font-weight: 400; letter-spacing: 0; color: #666; text-transform: capitalize; }
+.theme-classic .field label.tick-caps { text-transform: uppercase; color: #9a9a9a; }
+
+/* The list of clients of the portal: the search on the left, the two add buttons on the right. */
+.theme-classic .client-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.theme-classic .client-search { flex: 0 1 320px; }
+.theme-classic .client-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.theme-classic .passport-pop { position: relative; }
+.theme-classic .passport-pop > summary { list-style: none; }
+.theme-classic .passport-pop > summary::-webkit-details-marker { display: none; }
+.theme-classic .passport-pop-body {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  gap: 8px;
+  width: min(360px, calc(100vw - 48px));
+  padding: 14px;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+}
+.theme-classic .passport-pop-body label { font-size: 12px; text-transform: uppercase; color: #9a9a9a; }
+.theme-classic .passport-pop-body .input { height: auto; padding: 8px; }
+
+/* Client forms and lists of the portal. */
+.theme-classic .field-alert { margin-top: 4px; font-size: 14px; color: var(--c-red); }
+.theme-classic .field-alert[hidden] { display: none; }
+.theme-classic .portal-center { justify-content: center; }
+.theme-classic .client-row td { vertical-align: middle; }
+.theme-classic .client-name { display: block; font-weight: 700; color: var(--accent-strong); }
+.theme-classic .client-company { display: block; color: var(--c-green); text-transform: uppercase; }
+
+/* The bottom of the real estate page inside its card: Holat and Tarixi as on the portal, the buttons in the middle. */
+.theme-classic .portal-card-end { padding-top: 0; }
+.theme-classic .portal-card-end .portal-files { margin-top: 22px; }
+.theme-classic .portal-card-end .portal-cards { margin-top: 26px; }
+.theme-classic .sign-body { text-align: center; }
+.theme-classic .sign-status { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 10px; font-size: 14px; color: #333; }
+.theme-classic .sign-rows li { display: block; justify-content: center; padding: 10px 0; border-bottom: 1px solid #ececec; font-size: 13px; color: #333; }
+.theme-classic .sign-rows li .badge { margin-left: 4px; }
+.theme-classic .sign-body .approval-actions { justify-content: center; }
+.theme-classic .card-head-stack { flex-direction: column; align-items: flex-start; gap: 4px; }
+.theme-classic .card-accent > .card-head-stack span { font-size: 14px; color: #fff; }
+.theme-classic .history-scroll { max-height: 240px; overflow: auto; }
+.theme-classic .history-scroll thead th { position: sticky; top: 0; background: #f0f0f0; color: #777; }
+.theme-classic .portal-bottom { justify-content: center; margin-top: 26px; }
+.theme-classic .portal-card-end .portal-notice { margin-top: 18px; background: #ffbe7a; color: #333; }
+.theme-classic .portal-card-end .portal-notice strong { text-transform: uppercase; }
+.theme-classic .row-persons b { color: #333; }
+.theme-classic .row-persons a { color: #555; }
+.theme-classic .row-persons a.is-legal { color: #ff7f2a; text-transform: uppercase; }
+.theme-classic .input::placeholder { color: #c3c3c3; opacity: 1; }
+
+/* The sign-in page of the classic look. */
+body.theme-classic.simple-login-page { min-height: 100vh; margin: 0; background: #fff; }
+.theme-classic .simple-login { display: flex; flex-direction: column; align-items: center; width: min(320px, calc(100% - 32px)); margin: 0 auto; padding: 60px 0 40px; }
+.theme-classic .simple-login-logo { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+.theme-classic .simple-login-logo span { display: grid; font-size: 22px; font-weight: 500; line-height: 1.15; color: #1a4d7a; }
+.theme-classic .simple-login-logo small { font-size: 14px; font-weight: 400; color: #555; }
+.theme-classic .simple-login-form { display: grid; gap: 10px; width: 100%; }
+.theme-classic .login-box { display: flex; height: 42px; border: 1px solid #ccc; border-radius: 4px; overflow: hidden; }
+.theme-classic .login-box:focus-within { border-color: #66afe9; box-shadow: 0 0 0 3px rgba(102, 175, 233, .3); }
+.theme-classic .login-box-icon { display: grid; place-items: center; width: 46px; border-right: 1px solid #ccc; background: #f0f0f0; color: #333; }
+.theme-classic .login-box input { flex: 1; min-width: 0; padding: 0 14px; border: 0; outline: none; font: inherit; font-size: 17px; color: #333; }
+.theme-classic .login-box input::placeholder { color: #b3b3b3; }
+.theme-classic .simple-login-button { height: 42px; border: 0; border-radius: 4px; background: #3ebcf5; color: #fff; font: inherit; font-size: 17px; text-transform: uppercase; cursor: pointer; }
+.theme-classic .simple-login-button:hover { background: #22b0ee; }
+.theme-classic .simple-login-error { padding: 8px 12px; border-radius: 4px; background: #fdecea; color: #c62828; font-size: 13px; }
+.theme-classic .simple-login .auth-demo { font-size: 12px; }
+.theme-classic .simple-login-foot { margin-top: 18px; font-size: 13px; color: #666; }
+.theme-classic .simple-login-foot a { color: #1a9be0; }
+.theme-classic .simple-login-langs { display: flex; gap: 10px; margin-top: 10px; font-size: 12px; }
+.theme-classic .simple-login-langs a { color: #999; }
+.theme-classic .simple-login-langs a.is-active { color: #333; font-weight: 700; }
+
+/* ---------- Mixed property, vehicles and damage as on the valuation portal ---------- */
+/* The documents: a heading with a dashed line, two boxes in a row, "Faylni yuklash uchun bu yerga bosing!". */
+.theme-classic .portal-docs-title { margin: 30px 0 18px; padding-bottom: 6px; border-bottom: 1px dashed #c8c8c8; font-size: 20px; font-weight: 300; color: #333; }
+.theme-classic .portal-docs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 30px; }
+.theme-classic .portal-doc-label { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 500; text-transform: uppercase; color: #9a9a9a; }
+.theme-classic .portal-drop { position: relative; display: grid; place-items: center; min-height: 112px; padding: 16px; border: 1px dashed #d6d6d6; border-radius: 2px; background: #fff; font-size: 13px; text-align: center; color: #666; cursor: pointer; }
+.theme-classic .portal-drop:hover,
+.theme-classic .portal-drop.is-over { background: #f5f5f5; }
+.theme-classic .portal-drop.has-files { border-color: var(--c-cyan); color: #333; }
+.theme-classic .portal-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.theme-classic .field label.portal-drop { font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; color: #666; }
+.theme-classic .portal-drop:focus-within { outline: 2px solid var(--accent-ring); }
+.theme-classic .portal-doc-files { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.theme-classic .portal-doc-files li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.theme-classic .portal-doc-files a { overflow: hidden; color: var(--accent-strong); text-overflow: ellipsis; white-space: nowrap; }
+.theme-classic .portal-doc-files small { color: #9a9a9a; white-space: nowrap; }
+.theme-classic .portal-cards-half { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.theme-classic .portal-cards-half .sign-rows li:first-child { border-top: 2px solid #ddd; }
+
+/* The lists: centred cells, the owner in blue (a company in orange), entered in blue and approved in orange. */
+.theme-classic .portal-table-list th { font-size: 11px; font-weight: 500; text-transform: uppercase; color: #9a9a9a; }
+.theme-classic .list-card .portal-table-list td { font-size: 12px; }
+.theme-classic .list-card .portal-table-list th,
+.theme-classic .list-card .portal-table-list td { padding-right: 4px; padding-left: 4px; }
+.theme-classic .portal-table-list .badge { font-size: 10px; white-space: normal; }
+.theme-classic .portal-table-list .row-name { min-width: 120px; }
+.theme-classic .portal-table-list .row-value { min-width: 115px; }
+.theme-classic .portal-table-list .row-status { max-width: 120px; }
+.theme-classic .portal-table-list .row-dates { min-width: 84px; }
+.theme-classic .portal-table-list .row-creator { min-width: 96px; }
+.theme-classic .portal-table-list .row-sign { min-width: 80px; }
+.theme-classic .portal-row-center td { text-align: center; }
+.theme-classic .row-id span { display: block; margin-top: 6px; color: #333; }
+.theme-classic .row-object em { font-size: 12px; }
+.theme-classic .row-object .row-paid { margin-top: 3px; }
+.theme-classic .row-owner { display: grid; gap: 2px; }
+.theme-classic .row-owner-head { color: var(--c-cyan); }
+.theme-classic .row-owner-company { color: #ff7f2a; text-transform: uppercase; }
+.theme-classic .row-name a { font-weight: 700; color: #333; }
+.theme-classic .row-value b { display: block; margin: 2px 0 8px; color: #333; }
+.theme-classic .row-value em { display: block; font-size: 12px; color: #555; }
+.theme-classic .row-value .row-paid { margin-top: 3px; }
+.theme-classic .row-sum { white-space: nowrap; }
+.theme-classic .row-dates span { display: block; margin-bottom: 14px; }
+.theme-classic .row-dates .row-date { font-weight: 700; color: var(--c-cyan); }
+.theme-classic .row-dates .row-date-end { font-weight: 700; color: var(--c-orange); }
+.theme-classic .row-took { color: var(--c-green); }
+.theme-classic .row-took.is-running { color: var(--c-red); }
+.theme-classic .row-creator span { display: block; color: var(--c-cyan); }
+.theme-classic .row-creator .row-appraiser { margin-top: 14px; color: var(--c-orange); }
+.theme-classic .badge-dark { background: #5e5e5e; color: #fff; }
+.theme-classic .btn-muted, .theme-classic .btn-muted:hover { border-color: #888; background: #888; color: #fff; }
+
+@media (max-width: 760px) {
+  .theme-classic .portal-docs,
+  .theme-classic .portal-cards-half { grid-template-columns: 1fr; }
+}
+
+/* A record of a price list or of the norms, as on the portal: the fields one under the other in three quarters of the card. */
+.theme-classic .catalog-portal-fields { width: min(100%, 760px); }
+.theme-classic .catalog-portal .portal-bottom { margin-top: 40px; }
+.theme-classic .catalog-portal select:invalid { color: #b3b3b3; }
