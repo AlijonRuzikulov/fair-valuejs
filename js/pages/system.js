@@ -217,10 +217,38 @@
 
         var versions = [['PHP', CONFIG.php], ['Laravel', CONFIG.laravel], [__('Environment'), CONFIG.env], [__('Server time'), FV.date.format(FV.date.clock(), 'd.m.Y H:i') + ' (' + CONFIG.timezone + ')']];
         html += X.card({ title: __('Server'), icon: 'server' }, '<dl class="details" style="grid-template-columns: 1fr">' + versions.map(function (v) { return X.detail(v[0], v[1]); }).join('') + '</dl>');
+        html += serverCard();
         html += '</aside></div>';
 
         return FV.page({ title: __('System status'), subtitle: problems ? __(':count items need attention', { count: problems }) : __('Everything works'), nav: 'system', icon: 'activity', content: html, init: init });
     }
+
+    /**
+     * The server part of the site (Cloudflare Worker, worker/index.js): it reads
+     * listing pages and talks to the AI; its access key is kept in this browser.
+     */
+    function serverCard() {
+        var S = FV.Server, yes = __('Yes'), no = __('No');
+        var rows = [
+            [__('Answers'), S.reachable() ? yes : no],
+            [__('AI key'), S.reachable() ? (S.ai() || (S.needsToken() && !S.unlocked()) ? yes : no) : '—'],
+            [__('Listing sites'), S.domains().join(', ')]
+        ];
+        var body = '<dl class="details" style="grid-template-columns: 1fr">' + rows.map(function (r) { return X.detail(r[0], r[1]); }).join('') + '</dl>';
+        if (S.needsToken()) {
+            body += '<form method="post" action="' + FV.route('admin.system.server-token') + '" class="form-grid" style="margin-top: 12px">' +
+                X.field({ name: 'token', type: 'password', label: __('Access key'), value: '', span: 12, attrs: 'autocomplete="off"' }) +
+                '<p class="field-hint span-12">' + (S.unlocked() ? t('The access key is saved in this browser.') : t('The server asks for an access key: enter it on the System page.')) + '</p>' +
+                '<div class="span-12"><button class="btn btn-primary btn-sm" type="submit">' + FV.icon('key-round', 14) + ' ' + t('Save') + '</button></div></form>';
+        }
+        return X.card({ title: __('Server part of the site'), icon: 'server' }, body);
+    }
+
+    FV.on('POST', 'admin.system.server-token', function (p, input) {
+        FV.authorize('admin');
+        FV.Server.setToken(String(input.token || '').trim());
+        return FV.redirect(FV.route('admin.system.index')).with('status', FV.__('Saved.'));
+    });
 
     /** disk_free_space(): what the browser still lets the site keep, measured after the page is drawn. */
     function init() {

@@ -1030,7 +1030,7 @@
         var scans = FV.Obj.attachments(TABLE, item).filter(function (a) { return FV.Attachment.isImage(a) || a.mime === 'application/pdf'; }).sort(function (a, b) { return a.id - b.id; });
         var companyDocuments = R.companyDocuments();
         var C2 = C.calculate(C.comparedArea(item), FV.Obj.analogs(TABLE, item), C.options(item));
-        var aiAvailable = false;
+        var aiAvailable = FV.Server.documents();
         var stepInfo = {
             documents: [__('Documents'), __('Passport and cadastral extract — the data is read from them'), 'scan-search'],
             object: [__('Object and rights'), __('Rights, encumbrances, land plot'), 'building'],
@@ -1444,28 +1444,236 @@
         return FV.redirect(FV.route('admin.real-estates.report.edit', item.id) + step).with('status', __('Changes saved.'));
     });
 
-    /*
-     * Filling the object and its owner from scans of documents
-     * (DocumentReadController): reading needs an AI key, which this
-     * browser version does not have, so it ends as the original does
-     * without one; the review and the apply have no read result and lead
-     * back to the preparation of the report.
-     */
+    /* ------------------------------------------------------------------ */
+    /* DocumentReadController: the AI reads the passport and the cadastral  */
+    /* extract, the appraiser checks every value and chooses what is saved */
+    /* ------------------------------------------------------------------ */
+
+    /** Object fields that can be taken from the documents. */
+    var OBJECT_FIELDS = ['cadastral_number', 'total_area', 'living_area', 'useful_area', 'land_area', 'built_up_area', 'floors_total', 'floor', 'rooms', 'year_built', 'address'];
+    var DECIMALS = ['total_area', 'useful_area', 'living_area', 'land_area', 'built_up_area'];
+    function docKey(item) { return 'documents.real_estate.' + item.id; }
+
+    /** Whose data the documents hold: the linked owner, an existing client with the same PINFL or passport, or a new client. */
+    function docOwner(item, person) {
+        var linked = FV.Obj.withRole(TABLE, item, 'owner');
+        if (linked) return { client: linked, mode: 'linked' };
+        var existing = null;
+        if (person.pinfl) existing = FV.DB.all('clients').filter(function (c) { return c.pinfl === person.pinfl; })[0] || null;
+        if (!existing && person.passport_series && person.passport_number) {
+            existing = FV.DB.all('clients').filter(function (c) { return c.passport_series === person.passport_series && c.passport_number === person.passport_number; })[0] || null;
+        }
+        return existing ? { client: existing, mode: 'existing' } : { client: null, mode: 'new' };
+    }
+
+    function scansOf(item, ids) {
+        return FV.DB.all('attachments').filter(function (a) {
+            return a.attachable_type === FV.MORPH[TABLE] && a.attachable_id === item.id && ids.indexOf(a.id) >= 0;
+        }).sort(function (a, b) { return a.id - b.id; });
+    }
+
     FV.on('POST', 'admin.real-estates.documents.read', function (p, input) {
         FV.throttle('real-estates.documents.read', 10, 1);
         var item = find(p.id);
         FV.authorize('edit-valuation', item);
-        FV.validate(input, { files: ['required', 'array', 'min:1', 'max:6'], 'files.*': ['integer'] }, { files: FV.__('Documents') });
-        return FV.back().with('error', FV.__('Reading documents needs an AI key (ANTHROPIC_API_KEY in .env).'));
+        var data = FV.validate(input, { files: ['required', 'array', 'min:1', 'max:6'], 'files.*': ['integer'] }, { files: FV.__('Documents') });
+        if (!FV.Server.documents()) return FV.back().with('error', FV.__('Reading documents needs an AI key (ANTHROPIC_API_KEY in .env).'));
+
+        var ids = (Array.isArray(data.files) ? data.files : Object.values(data.files)).map(Number);
+        var attachments = scansOf(item, ids).filter(function (a) { return /^image\//.test(String(a.mime || '')) || a.mime === 'application/pdf'; });
+        if (!attachments.length) return FV.back().with('error', FV.__('Choose scans of documents (images or PDF).'));
+
+        return Promise.all(attachments.slice(0, 6).map(function (a) {
+            return FV.Files.get(FV.Attachment.key(a)).then(function (blob) { return blob ? { name: a.name, mime: a.mime, blob: blob } : null; });
+        })).then(function (list) {
+            return FV.DocumentData.files(list.filter(Boolean));
+        }).then(FV.Server.documents).then(function (result) {
+            FV.Activity.record('documents_read', TABLE, item, { files: attachments.map(function (a) { return a.name; }) });
+            FV.Session.put(docKey(item), { files: attachments.map(function (a) { return a.id; }), result: result });
+            return FV.redirect(FV.route('admin.real-estates.documents.review', item.id));
+        }, function (err) {
+            console.error(err);
+            return FV.back().with('error', FV.__('The documents could not be read: :reason', { reason: FV.Server.reason(err).slice(0, 200) }));
+        });
     });
 
-    ['GET:admin.real-estates.documents.review', 'POST:admin.real-estates.documents.apply'].forEach(function (r) {
-        var parts = r.split(':');
-        FV.on(parts[0], parts[1], function (p) {
-            var item = find(p.id);
-            FV.authorize('edit-valuation', item);
-            return FV.redirect(FV.route('admin.real-estates.report.edit', item.id));
+    FV.on('GET', 'admin.real-estates.documents.review', function (p) {
+        var item = find(p.id);
+        FV.authorize('edit-valuation', item);
+        var session = FV.Session.get(docKey(item));
+        if (!session) return FV.redirect(FV.route('admin.real-estates.report.edit', item.id));
+        return reviewPage(item, session);
+    });
+
+    function reviewPage(item, session) {
+        var result = session.result, person = result.person, property = result.property;
+        var owner = docOwner(item, person);
+        var place = FV.DocumentData.place(property.region, property.district);
+        var files = scansOf(item, session.files);
+        var kinds = {
+            id_card: __('ID card'), passport: __('Passport'), cadastral_extract: __('Cadastral extract'),
+            technical_passport: __('Technical passport'), contract: __('Contract'), photo: __('Photo'), other: __('Other')
+        };
+        var personLabels = [
+            ['last_name', __('Last name')], ['first_name', __('First name')], ['middle_name', __('Middle name')], ['birth_date', __('Date of birth')],
+            ['pinfl', __('PINFL')], ['passport_series', __('Passport series')], ['passport_number', __('Passport number')],
+            ['passport_issued_by', __('Issued by')], ['passport_issued_at', __('Date of issue')], ['address', __('Address')]
+        ];
+        var objectLabels = [
+            ['cadastral_number', __('Cadastral number')], ['total_area', __('Total area')], ['living_area', __('Living area')],
+            ['useful_area', __('Useful area')], ['land_area', __('Land area')], ['built_up_area', __('Built-up area')], ['floors_total', __('Number of floors')], ['floor', __('Floor')],
+            ['rooms', __('Rooms')], ['year_built', __('Year built')], ['address', __('Address')]
+        ];
+        var dmy = function (v) { var d = FV.date.parse(v); return d ? FV.date.format(d, 'd.m.Y') : v; };
+        var show = function (v) { return FV.filled(v) ? String(v) : null; };
+        var dateOf = function (v) { return v && !isNaN(Date.parse(String(v))) ? dmy(v) : v; };
+        var regionName = function (r) { return r ? FV.Region.name(r.id) : null; };
+        var districtName = function (d) { return d ? FV.District.name(d.id) : null; };
+        var foundPlace = [regionName(place.region), districtName(place.district)].filter(FV.filled).join(', ');
+        var currentPlace = [item.region_id ? FV.Region.name(item.region_id) : null, item.district_id ? FV.District.name(item.district_id) : null].filter(FV.filled).join(', ');
+        var check = function (name, label) {
+            return '<label class="check check-sm"><input type="checkbox" name="' + name + '" value="1" checked' + (label ? ' aria-label="' + e(label) + '"' : '') + '><span class="check-box">' + FV.icon('check', 12) + '</span></label>';
+        };
+
+        /** _document-rows: field, value now, value in the document, and whether to take it. */
+        var rows = function (group, labels, found, current) {
+            var h = '<div class="table-wrap">\n    <table class="table doc-rows">\n        <thead>\n            <tr><th>' + t('Field') + '</th><th>' + t('Now') + '</th><th>' + t('In the document') + '</th><th class="doc-pick">' + t('Take') + '</th></tr>\n        </thead>\n        <tbody>';
+            labels.forEach(function (l) {
+                var key = l[0], label = l[1];
+                var now = current(key), neu = found[key] === undefined ? null : found[key];
+                var shown = typeof neu === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(neu) ? dmy(neu) : neu;
+                var low = function (v) { return String(v === null || v === undefined ? '' : v).trim().toLowerCase(); };
+                var differs = FV.filled(neu) && !(low(now) === low(shown) || (FV.isNumeric(now) && FV.isNumeric(neu) && Math.abs(Number(now) - Number(neu)) < 0.005));
+                var cls = [FV.filled(neu) && !differs ? 'is-same' : '', !FV.filled(neu) ? 'is-missing' : ''].filter(Boolean).join(' ');
+                h += '\n                <tr class="' + cls + '">' +
+                    '<td class="doc-label">' + e(label) + '</td>' +
+                    '<td class="faint">' + e(FV.filled(now) ? now : '—') + '</td>' +
+                    '<td>' + (FV.filled(neu) ? '<strong>' + e(shown) + '</strong>' : '<span class="faint">' + t('not found') + '</span>') + '</td>' +
+                    '<td class="doc-pick">' + (differs ? check(group + '[' + key + ']', label) : FV.filled(neu) ? FV.icon('circle-check', 16, 'sys-ok-icon') : '') + '</td></tr>';
+            });
+            return h + '\n        </tbody>\n    </table>\n</div>';
+        };
+
+        var h = '<form method="post" action="' + FV.route('admin.real-estates.documents.apply', item.id) + '" class="form-layout">' +
+            '<div class="card report-help">' + FV.icon('info', 18) + '<div>' +
+            '<p>' + t('Compare every value with the document. Only the ticked values are saved; values that are already the same are not changed.') + '</p>' +
+            (result.notes ? '<p class="muted">' + t('Note from the reading') + ': ' + e(result.notes) + '</p>' : '') + '</div></div>';
+
+        var filesHtml = '<div class="doc-read-files">';
+        files.forEach(function (file, i) {
+            var doc = result.documents.filter(function (d) { return d.file === i; })[0];
+            var kind = doc ? doc.kind : null;
+            filesHtml += '<a class="doc-read-file" href="' + FV.route('admin.attachments.show', file.id) + '" target="_blank">' +
+                (FV.Attachment.isImage(file) ? '<img data-attachment="' + file.id + '" alt="' + e(file.name) + '" loading="lazy">' : '<span class="doc-read-pdf">' + FV.icon('file-text', 28) + '</span>') +
+                '<small>' + e(file.name) + '</small>' + (kind ? '<span class="badge badge-brand">' + e(kinds[kind]) + '</span>' : '') + '</a>';
         });
+        h += X.card({ title: __('Documents read'), icon: 'file-search' }, filesHtml + '</div>');
+
+        var o = owner.client;
+        var ownerHtml = '<p class="field-hint" style="margin-bottom: 12px">' + (owner.mode === 'linked'
+            ? t('The owner linked to the object is updated: :name.', { name: FV.Client.title(o) })
+            : owner.mode === 'existing'
+                ? t('A client with the same PINFL or passport was found and is linked as the owner: :name.', { name: FV.Client.title(o) })
+                : t('A new client is created and linked as the owner.')) + '</p>' +
+            rows('person', personLabels, person, function (key) {
+                if (!o) return null;
+                return ['birth_date', 'passport_issued_at'].indexOf(key) >= 0 && o[key] ? dmy(o[key]) : show(o[key]);
+            });
+        if (property.owner_name && person.last_name && property.owner_name.toLowerCase().indexOf(person.last_name.toLowerCase()) < 0) {
+            ownerHtml += '<p class="field-error" style="margin-top: 10px">' + t('The right holder in the extract (:name) differs from the person in the ID document — check it.', { name: property.owner_name }) + '</p>';
+        }
+        h += X.card({ title: __('Owner'), icon: 'user' }, ownerHtml);
+
+        var objectHtml = rows('property', objectLabels, property, function (key) {
+            var v = item[key];
+            return DECIMALS.indexOf(key) >= 0 && FV.filled(v) && FV.isNumeric(v) ? Number(v).toFixed(2) : show(v);
+        }) +
+            '<table class="table doc-rows" style="margin-top: 0"><tbody><tr>' +
+            '<td class="doc-label">' + t('Region and district') + '</td>' +
+            '<td class="faint">' + e(currentPlace || '—') + '</td>' +
+            '<td><strong>' + e(foundPlace || '—') + '</strong>' + (property.region || property.district ? '<span class="cell-sub">' + e([property.region, property.district].filter(FV.filled).join(', ')) + '</span>' : '') + '</td>' +
+            '<td class="doc-pick">' + (foundPlace && foundPlace !== currentPlace ? check('property[place]') : '') + '</td>' +
+            '</tr></tbody></table>';
+        h += X.card({ title: __('Object'), icon: 'building' }, objectHtml);
+
+        var report = item.report || {};
+        var rightsHtml = rows('report', [['rights', __('Rights being valued')], ['rights_basis', __('Document establishing the right')], ['encumbrances', __('Encumbrances and restrictions')]], {
+            rights: property.rights_type ? property.rights_type + (property.share ? ' (' + property.share + ')' : '') : null,
+            rights_basis: property.rights_basis,
+            encumbrances: property.encumbrances
+        }, function (key) { return report[key] === undefined ? null : report[key]; }) +
+            (property.registration_date ? '<p class="field-hint" style="margin-top: 10px">' + t('Registered on') + ': ' + e(dateOf(property.registration_date)) + '</p>' : '');
+        h += X.card({ title: __('Rights (for the report)'), icon: 'scale' }, rightsHtml);
+
+        h += '<div class="card form-actions">' +
+            '<a class="btn btn-ghost" href="' + FV.route('admin.real-estates.report.edit', item.id) + '">' + t('Cancel') + '</a>' +
+            '<button class="btn btn-primary" type="submit">' + FV.icon('check', 16) + ' ' + t('Save the chosen values') + '</button></div></form>';
+
+        return FV.page({
+            title: __('Data from the documents'), subtitle: FV.titleOf(TABLE, item), nav: 'real-estates', icon: 'scan-search',
+            back: FV.route('admin.real-estates.report.edit', item.id), content: h
+        });
+    }
+
+    FV.on('POST', 'admin.real-estates.documents.apply', function (p, input) {
+        var item = find(p.id);
+        FV.authorize('edit-valuation', item);
+        var session = FV.Session.get(docKey(item));
+        if (!session) return FV.redirect(FV.route('admin.real-estates.report.edit', item.id));
+        var result = session.result;
+        var chosen = function (group) {
+            var g = input[group] && typeof input[group] === 'object' ? input[group] : {};
+            return Object.keys(g).filter(function (k) { return FV.bool(g[k]); });
+        };
+
+        // The owner: the linked one, a client with the same PINFL, or a new client.
+        var values = {};
+        chosen('person').filter(function (k) { return FV.DocumentData.PERSON.indexOf(k) >= 0; }).forEach(function (k) {
+            if (result.person[k] !== null && result.person[k] !== undefined) values[k] = result.person[k];
+        });
+        if (Object.keys(values).length) {
+            var owner = docOwner(item, result.person);
+            var client = owner.client;
+            if (client) FV.DB.update('clients', client, values);
+            else client = FV.DB.insert('clients', Object.assign({ type: 'individual' }, values));
+            if (owner.mode !== 'linked') {
+                var now = FV.date.now();
+                FV.DB.table('client_object').push({ id: FV.DB.nextId('client_object'), client_id: client.id, object_type: FV.MORPH[TABLE], object_id: item.id, role: 'owner', created_at: now, updated_at: now });
+                FV.DB.save();
+            }
+        }
+
+        var property = result.property, updates = {};
+        chosen('property').filter(function (k) { return OBJECT_FIELDS.indexOf(k) >= 0; }).forEach(function (k) {
+            if (property[k] !== null && property[k] !== undefined) updates[k] = property[k];
+        });
+        if (chosen('property').indexOf('place') >= 0) {
+            var place = FV.DocumentData.place(property.region, property.district);
+            updates.region_id = place.region ? place.region.id : item.region_id;
+            updates.district_id = place.district ? place.district.id : item.district_id;
+        }
+
+        var report = Object.assign({}, item.report || {});
+        if (chosen('report').indexOf('rights') >= 0 && property.rights_type) {
+            report.rights = property.rights_type + (property.share ? ' (' + property.share + ')' : '');
+        }
+        ['rights_basis', 'encumbrances'].forEach(function (k) {
+            if (chosen('report').indexOf(k) >= 0 && property[k]) report[k] = property[k];
+        });
+        // Scans of documents go to the appendix one to a page, photos four to a page.
+        var roles = Object.assign({}, report.attachments && typeof report.attachments === 'object' && !Array.isArray(report.attachments) ? report.attachments : {});
+        result.documents.forEach(function (doc) {
+            var fileId = session.files[doc.file];
+            if (!fileId) return;
+            roles[fileId] = doc.kind === 'photo' ? 'photo' : 'document';
+            var kind = FV.DocumentData.attachmentKind(doc.kind), att = FV.DB.find('attachments', fileId);
+            if (kind && att) FV.DB.update('attachments', att, { kind: kind }, { quiet: true });
+        });
+        report.attachments = roles;
+        FV.DB.update(TABLE, item, Object.assign({}, updates, { report: report }));
+
+        FV.Session.forget(docKey(item));
+        return FV.redirect(FV.route('admin.real-estates.report.edit', item.id)).with('status', __('The data from the documents has been saved.'));
     });
 
     FV.RealEstateReport.html = reportHtml;

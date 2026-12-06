@@ -705,7 +705,7 @@
 
     FV.on('POST', 'admin.real-estates.store', function (p, input) {
         var item = persist(null, validated(input, null), input);
-        return FV.redirect(showUrl(item)).with('status', FV.__('Saved.'));
+        return FV.redirect(showUrl(item)).with('status', FV.__('Saved.')).with('find_analogs', shouldFindAnalogs(item));
     });
 
     FV.on('GET', 'admin.real-estates.edit', function (p, query) {
@@ -730,8 +730,20 @@
         var item = find(p.id);
         FV.authorize('edit-valuation', item);
         persist(item, validated(input, item), input);
-        return FV.redirect(showUrl(item)).with('status', FV.__('Changes saved.'));
+        return FV.redirect(showUrl(item)).with('status', FV.__('Changes saved.')).with('find_analogs', shouldFindAnalogs(item));
     });
+
+    /**
+     * The comparative approach was chosen and there are no analogues yet:
+     * the object page starts the automatic search by itself.
+     */
+    function shouldFindAnalogs(item) {
+        item = FV.DB.find(TABLE, item.id);
+        return (item.approaches || []).indexOf('comparative') >= 0
+            && !FV.Obj.analogs(TABLE, item).length
+            && FV.can('edit-valuation', item)
+            && FV.Server.ai();
+    }
 
     /** Saves what is typed on the object page; what the page does not send stays as it is. */
     FV.on('PUT', 'admin.real-estates.main', function (p, input) {

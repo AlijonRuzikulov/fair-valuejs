@@ -11,7 +11,7 @@
     var FV = window.FV, e = FV.e, t = FV.t, X = FV.X, F = FV.Format, O = FV.ObjectPages, R = FV.RealEstateReport;
 
     var CFG = {
-        domains: ['olx.uz', 'uybor.uz', 'realt24.uz', 'domtut.uz'], maxLinks: 10, bargain: -5.0,
+        maxLinks: 10, searchResults: 8, bargain: -5.0,
         sizeCoefficients: [[100, 0.31], [null, 0.26]], communicationStep: 1.0, outlier: 0.35, maxPerObject: 30
     };
     var OBJECTS = { 'real-estates': 'real_estates' };
@@ -263,16 +263,20 @@
         var options = C.options(item);
         var result = C.calculate(C.comparedArea(item), analogs, options);
         var canEdit = FV.can('edit-valuation', item);
-        var sites = CFG.domains.join(', ');
+        var sites = FV.Server.domains().join(', ');
+        var ai = FV.Server.ai();
+        var pending = analogs.filter(A.isPending);
         var store = FV.route('admin.analogs.store', { type: type, id: item.id });
         var html = '';
 
         if (canEdit) {
             html += '<div class="analog-tools">' +
-                '<form method="post" action="' + store + '" class="analog-tool">' + X.hidden('mode', 'search') +
+                '<form method="post" action="' + store + '" class="analog-tool"' + (FV.session('find_analogs') ? ' data-auto-submit' : '') + '>' + X.hidden('mode', 'search') +
                 '<p class="analog-tool-title">' + FV.icon('sparkles', 18) + ' ' + t('Find automatically') + '</p>' +
-                '<p class="field-hint">' + t('Needs an AI key: ANTHROPIC_API_KEY in the .env file. Until then, paste links to listings.') + '</p>' +
-                '<button class="btn btn-primary" type="submit" disabled data-busy="' + t('Searching…') + '">' + FV.icon('search', 16) + ' ' + t('Find analogues') + '</button></form>' +
+                '<p class="field-hint">' + (ai
+                    ? t('AI looks for offers similar to this object (type, area, rooms, district) on :sites and reads them. It takes up to a minute.', { sites: sites })
+                    : t('Needs an AI key: ANTHROPIC_API_KEY in the .env file. Until then, paste links to listings.')) + '</p>' +
+                '<button class="btn btn-primary" type="submit"' + (ai ? '' : ' disabled') + ' data-busy="' + t('Searching…') + '">' + FV.icon('search', 16) + ' ' + t('Find analogues') + '</button></form>' +
                 '<form method="post" action="' + store + '" class="analog-tool">' + X.hidden('mode', 'links') +
                 '<label class="analog-tool-title" for="analog-links">' + FV.icon('external-link', 18) + ' ' + t('Add by links') + '</label>' +
                 '<textarea id="analog-links" class="input" name="links" rows="3" placeholder="https://www.olx.uz/d/obyavlenie/…" required></textarea>' +
@@ -292,6 +296,11 @@
                 X.field({ name: 'location', label: FV.__('Location'), span: 9 }) +
                 '<div class="field span-3" style="justify-content: flex-end"><button class="btn btn-primary" type="submit">' + FV.icon('plus', 16) + ' ' + t('Add') + '</button></div>' +
                 '</form></details>';
+        }
+
+        if (pending.length) {
+            html += '<div class="analog-progress" role="status" data-analog-fill=\'' + FV.bladeJson(pending.map(function (a) { return FV.route('admin.analogs.fill', a.id); })) + '\' data-failed="' + t('Some pages could not be read. Refresh the page to see the result.') + '">' +
+                '<span class="spinner" aria-hidden="true"></span>\n            ' + t('Reading listings') + ': <strong><span data-progress>0</span> / ' + pending.length + '</strong></div>';
         }
 
         if (!analogs.length) {
@@ -584,19 +593,297 @@
         });
         return out;
     }
+    /** An address of a website on the internet (not of a computer or a local network). */
     function isWebsite(url) {
         try {
             var u = new URL(url);
             if (['http:', 'https:'].indexOf(u.protocol) < 0 || u.username || u.password) return false;
-            return /\./.test(u.hostname) && !/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u.hostname);
+            // A name with a dot and letters at the end (example.uz), not an IP address or "localhost".
+            return /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(u.hostname);
         } catch (err) { return false; }
     }
+
+    /* ------------------------------------------------------------------ */
+    /* AnalogFinder: links are saved first and read one at a time (fill)   */
+    /* ------------------------------------------------------------------ */
+
+    var F2 = FV.AnalogFinder = {
+        /** Saves links of the listing sites to be read; returns how many were added. */
+        addLinks: function (table, item, urls) {
+            var existing = FV.Obj.analogs(table, item);
+            var known = existing.map(function (a) { return a.url; }).filter(Boolean);
+            var room = Math.max(0, CFG.maxPerObject - existing.length), added = 0;
+            unique(urls.map(function (u) { return u.trim(); })).forEach(function (url) {
+                if (added >= Math.min(room, CFG.maxLinks) || url === '' || known.indexOf(url) >= 0 || !FV.Server.allowed(url)) return;
+                FV.DB.insert('analogs', blank(table, item, { status: PENDING, url: url, source: new URL(url).hostname }));
+                known.push(url);
+                added++;
+            });
+            return added;
+        },
+        /**
+         * Saves links to listings on other sites, which the server does not open:
+         * the appraiser pastes the text of each listing or types in its price and area.
+         */
+        addOtherLinks: function (table, item, urls, limit) {
+            var existing = FV.Obj.analogs(table, item);
+            var known = existing.map(function (a) { return a.url; }).filter(Boolean);
+            var room = Math.min(limit, Math.max(0, CFG.maxPerObject - existing.length)), added = 0;
+            unique(urls.map(function (u) { return u.trim(); })).forEach(function (url) {
+                if (added >= room || known.indexOf(url) >= 0 || !isWebsite(url)) return;
+                FV.DB.insert('analogs', blank(table, item, {
+                    status: FAILED, url: url.slice(0, 2000), source: new URL(url).hostname,
+                    note: FV.__('This site is not read automatically: paste the text of the listing or fill in the price and the area.')
+                }));
+                known.push(url);
+                added++;
+            });
+            return added;
+        },
+        /** Asks the AI for listings similar to the object and saves them to be read. */
+        search: function (table, item) {
+            return FV.Server.search(F2.subject(table, item)).then(function (urls) {
+                return F2.addLinks(table, item, urls.slice(0, CFG.searchResults));
+            });
+        },
+        /**
+         * Reads the page of a saved link. A page of search results adds the
+         * listings closest to the object as separate analogues.
+         */
+        fill: function (a) {
+            var table = OBJECTS[typeOf(a)], item = A.objectOf(a);
+            var pageUrl = a.url;
+            return FV.Server.page(a.url).then(function (page) {
+                pageUrl = page.url;
+                return read(page.html, page.url);
+            }).then(function (listings) {
+                listings = closest(table, item, listings);
+                var filled = [];
+                var chain = Promise.resolve();
+                listings.forEach(function (listing, i) {
+                    chain = chain.then(function () {
+                        var target;
+                        if (i === 0) {
+                            target = FV.DB.find('analogs', a.id);
+                        } else {
+                            var now = FV.Obj.analogs(table, item);
+                            if (now.length >= CFG.maxPerObject || (listing.url && now.some(function (x) { return x.url === listing.url; }))) return;
+                            target = null;
+                        }
+                        // Addresses read from a page are kept only when they lead to a listing site.
+                        if (!listing.url || !FV.Server.allowed(listing.url)) listing.url = pageUrl;
+                        var values = applied(table, item, target || { url: null, source: null, image_url: null }, listing);
+                        if (target) FV.DB.update('analogs', target, values, { quiet: true });
+                        else target = FV.DB.insert('analogs', blank(table, item, Object.assign({ created_by: a.created_by }, values)));
+                        filled.push(target);
+                        return photo(target);
+                    });
+                });
+                return chain.then(function () {
+                    if (!filled.length) {
+                        FV.DB.update('analogs', FV.DB.find('analogs', a.id), { status: FAILED, note: FV.__('No sale offer was found on the page.') }, { quiet: true });
+                        return;
+                    }
+                    leaveOutOutliers(table, item, filled);
+                });
+            }, function (err) {
+                var note = err && err.expected
+                    ? String(err.message).slice(0, 250)
+                    : FV.__('The page could not be opened. Check the link or try again later.');
+                if (!err || !err.expected) console.error(err);
+                FV.DB.update('analogs', FV.DB.find('analogs', a.id), { status: FAILED, note: note }, { quiet: true });
+            });
+        },
+        /**
+         * Fills an analogue from the text of its listing, copied from the
+         * browser by the appraiser (when the site does not open for the server).
+         */
+        fillFromText: function (a, text) {
+            var table = OBJECTS[typeOf(a)], item = A.objectOf(a);
+            text = String(text).replace(/\r\n|\r/g, '\n').trim().slice(0, 40000);
+            var lines = text.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l.length >= 8; });
+            var listing = L.merge(L.empty(a.url), L.fromText(text));
+            if (listing.title === null) listing.title = a.title || (lines[0] !== undefined ? lines[0].slice(0, 250) : null);
+            var ai = FV.Server.ai()
+                ? FV.Server.extract('URL: ' + a.url + '\n\nPage text (copied from the browser):\n' + text).then(function (found) {
+                    if (found.length) {
+                        found[0].url = null;
+                        var own = {};
+                        Object.keys(found[0]).forEach(function (k) { if (found[0][k] !== null) own[k] = found[0][k]; });
+                        // The AI reads the text as a whole; the labelled values fill what it missed.
+                        listing = L.merge(own, listing);
+                    }
+                }, function (err) { console.error(err); })
+                : Promise.resolve();
+            return ai.then(function () {
+                listing.url = a.url;
+                FV.DB.update('analogs', a, applied(table, item, a, listing), { quiet: true });
+                leaveOutOutliers(table, item, [a]);
+                return a;
+            });
+        },
+        /** What the analogues are compared with. */
+        subject: function (table, item) {
+            var type = FV.Objects[FV.MORPH[table]];
+            return {
+                type: type ? type.typeLabel(item) : null,
+                title: item.name || null,
+                area: C.comparedArea(item),
+                rooms: has(item.rooms) ? item.rooms : null,
+                floor: has(item.floor) ? item.floor : null,
+                floors_total: has(item.floors_total) ? item.floors_total : null,
+                year_built: has(item.year_built) ? item.year_built : null,
+                condition: item.condition || null,
+                communications: C.communications(item),
+                region: item.region_id ? FV.Region.name(item.region_id) : null,
+                district: item.district_id ? FV.District.name(item.district_id) : null,
+                address: item.address || null
+            };
+        }
+    };
+    var L = FV.ListingParser;
+
+    function unique(list) { return list.filter(function (x, i) { return list.indexOf(x) === i; }); }
+    function blank(table, item, values) {
+        return Object.assign({
+            object_type: FV.MORPH[table], object_id: item.id, status: PENDING, source: null, url: null, image_url: null, photo_path: null,
+            title: null, price: null, currency: 'UZS', usd_rate: null, price_uzs: null, area: null, rooms: null, floor: null, floors_total: null,
+            location: null, condition: null, wall_material: null, communications: null, listed_at: null, adjustments: null, included: true,
+            note: null, created_by: FV.Auth.id()
+        }, values);
+    }
+
+    /** The listings of a page: its own data, completed by the AI when there is one. */
+    function read(html, url) {
+        var own = L.parse(html, url);
+        if (!FV.Server.ai()) return Promise.resolve([own]);
+        return FV.Server.extract(L.digest(html, url)).then(function (found) {
+            if (found.length === 1) {
+                // One listing: values from the page's own data win, AI fills the gaps.
+                found[0].url = null;
+                return [L.merge(own, found[0])];
+            }
+            return found.length ? found : [own];
+        }, function (err) {
+            // Without AI the page's own data is still used.
+            console.error(err);
+            return [own];
+        });
+    }
+
+    /** For a page with several listings: those closest to the object first. */
+    function closest(table, item, listings) {
+        if (listings.length <= 1) return listings;
+        var subject = F2.subject(table, item);
+        var distance = function (l) {
+            var d = 0;
+            if (subject.area > 0) d += Math.abs(Math.log(l.area / subject.area));
+            if (subject.rooms && l.rooms) d += 0.2 * Math.abs(subject.rooms - l.rooms);
+            return d;
+        };
+        listings = listings.filter(function (l) { return (l.price || 0) > 0 && (l.area || 0) > 0; });
+        listings.sort(function (x, y) { return distance(x) - distance(y); });
+        return listings.slice(0, CFG.searchResults);
+    }
+
+    function imageTarget(url) {
+        try {
+            var u = new URL(String(url).trim());
+            return ['http:', 'https:'].indexOf(u.protocol) >= 0 && !u.username && !u.password && (!u.port || u.port === '80' || u.port === '443');
+        } catch (err) { return false; }
+    }
+
+    /** AnalogFinder::apply — the values of a listing for an analogue, with the suggested adjustments. */
+    function applied(table, item, a, listing) {
+        var currency = listing.currency || 'UZS';
+        var price = listing.price !== null && listing.price !== undefined ? Number(listing.price) : null;
+        // The dollar rate of the day the offer was made: a dollar price is converted at it, and the market conditions compare it with today's.
+        var rate = usdRate(listing.listed_at || null);
+        var image = listing.image && imageTarget(listing.image) ? String(listing.image).slice(0, 1000) : null;
+        var source = a.source;
+        if (listing.url) { try { source = new URL(listing.url).hostname; } catch (err) { source = a.source; } }
+        var area = listing.area !== null && listing.area !== undefined ? listing.area : null;
+        var values = {
+            status: READY,
+            url: listing.url || a.url,
+            source: source,
+            title: listing.title || null,
+            price: price,
+            currency: currency,
+            usd_rate: rate,
+            price_uzs: price === null ? null : (currency === 'USD' ? (rate ? round(price * rate, 2) : null) : price),
+            area: area,
+            rooms: has(listing.rooms) ? listing.rooms : null,
+            floor: has(listing.floor) ? listing.floor : null,
+            floors_total: has(listing.floors_total) ? listing.floors_total : null,
+            location: listing.location || null,
+            condition: listing.condition || null,
+            wall_material: listing.wall_material ? String(listing.wall_material).slice(0, 250) : null,
+            communications: listing.communications || null,
+            image_url: image || a.image_url || null,
+            listed_at: listing.listed_at || null,
+            included: true,
+            note: null,
+            adjustments: C.suggest()
+        };
+        if (price === null || !(Number(area) > 0)) values.note = FV.__('Price or area was not found — fill them in.');
+        else if (currency === 'USD' && !rate) values.note = FV.__('The dollar rate is not loaded yet.');
+        return values;
+    }
+
+    /** AnalogPhoto::download — the photo of the listing kept with the analogue (failures are ignored). */
+    function photo(a) {
+        a = FV.DB.find('analogs', a.id);
+        if (!a || !a.image_url || a.photo_path) return Promise.resolve(false);
+        return FV.Server.image(a.image_url).then(function (blob) {
+            if (!blob) return false;
+            return FV.Files.put(photoKey(a), blob).then(function () {
+                FV.DB.update('analogs', FV.DB.find('analogs', a.id), { photo_path: photoKey(a) }, { quiet: true });
+                return true;
+            });
+        }).catch(function () { return false; });
+    }
+
+    /** ComparativeCalculator::outliers — further than ±35 % from the median price per m². */
+    C.outliers = function (analogs) {
+        var usable = analogs.filter(A.isUsable);
+        if (usable.length < 3) return [];
+        var prices = usable.map(A.pricePerSquareMeter).sort(function (x, y) { return x - y; });
+        var mid = Math.floor(prices.length / 2);
+        var median = prices.length % 2 ? prices[mid] : (prices[mid - 1] + prices[mid]) / 2;
+        return usable.filter(function (a) { return Math.abs(A.pricePerSquareMeter(a) / median - 1) > CFG.outlier; }).map(function (a) { return a.id; });
+    };
+    function leaveOutOutliers(table, item, filled) {
+        var ids = C.outliers(FV.Obj.analogs(table, item));
+        filled.forEach(function (a) {
+            if (ids.indexOf(a.id) >= 0) FV.DB.update('analogs', FV.DB.find('analogs', a.id), { included: false, note: FV.__('The price per m² differs too much from the other offers.') }, { quiet: true });
+        });
+    }
+
+    /** Reads the page of one saved link (called by the page, one at a time). */
+    FV.api('/admin/analogs/{analog}/fill', function (query, init, p) {
+        FV.throttle('analogs.fill', 60, 1);
+        var a = findAnalog(p.analog), item = A.objectOf(a);
+        FV.authorize('edit-valuation', item);
+        var run = A.isPending(a) ? F2.fill(a).then(function () { C.syncValue(OBJECTS[typeOf(a)], A.objectOf(a)); }) : Promise.resolve();
+        return run.then(function () { var fresh = FV.DB.find('analogs', a.id); return { status: fresh ? fresh.status : null }; });
+    });
 
     FV.on('POST', 'admin.analogs.store', function (p, input) {
         FV.throttle('analogs.store', 20, 1);
         var item = objectOf(p.type, p.id), table = OBJECTS[p.type];
         var mode = input.mode;
-        if (mode === 'search') return back(p.type, item).with('error', FV.__('Automatic search needs an AI key (ANTHROPIC_API_KEY in .env).'));
+        if (mode === 'search') {
+            if (!FV.Server.ai()) return back(p.type, item).with('error', FV.__('Automatic search needs an AI key (ANTHROPIC_API_KEY in .env).'));
+            return F2.search(table, item).then(function (added) {
+                FV.Activity.record('analogs', table, item, { mode: 'search', added: added });
+                return back(p.type, item).with(added ? 'status' : 'error', added
+                    ? FV.__(':count listings found, they are being read.', { count: added })
+                    : FV.__('No suitable listings were found. Paste links to listings yourself.'));
+            }, function (err) {
+                return back(p.type, item).with('error', FV.__('The search failed: :reason', { reason: FV.Server.reason(err).slice(0, 200) }));
+            });
+        }
         if (mode === 'manual') {
             input.price = normalize(input.price);
             input.area = normalize(input.area);
@@ -630,23 +917,18 @@
         FV.validate(input, { links: ['required', 'string', 'max:20000'] }, { links: FV.__('Links') });
         var list = links(input.links);
         if (!list.length) return back(p.type, item).with('error', FV.__('No links were found. Copy the address of the listing from the address bar of the browser.'));
-        var existing = FV.Obj.analogs(table, item);
-        var known = existing.map(function (a) { return a.url; }).filter(Boolean);
-        var room = Math.min(CFG.maxLinks, Math.max(0, CFG.maxPerObject - existing.length)), added = 0;
-        list.forEach(function (url) {
-            url = url.trim();
-            if (added >= room || known.indexOf(url) >= 0 || !isWebsite(url)) return;
-            FV.DB.insert('analogs', {
-                object_type: FV.MORPH[table], object_id: item.id, status: FAILED, url: url.slice(0, 2000), source: new URL(url).hostname,
-                note: FV.__('This site is not read automatically: paste the text of the listing or fill in the price and the area.'),
-                title: null, price: null, currency: 'UZS', usd_rate: null, price_uzs: null, area: null, adjustments: null, communications: null, included: true, created_by: FV.Auth.id()
-            });
-            known.push(url);
-            added++;
-        });
-        FV.Activity.record('analogs', table, item, { mode: 'links', added: added });
-        return added
-            ? back(p.type, item).with('status', FV.__(':count links of other sites added: paste the text of each listing under it or fill in the price and the area.', { count: added }))
+        // Listing sites are read by the server; a link to any other site is
+        // kept for the appraiser to paste the text of the listing (the server
+        // never opens other sites).
+        var added = F2.addLinks(table, item, list.filter(FV.Server.allowed));
+        var other = F2.addOtherLinks(table, item, list.filter(function (u) { return !FV.Server.allowed(u); }), CFG.maxLinks - added);
+        FV.Activity.record('analogs', table, item, { mode: 'links', added: added + other });
+        var messages = [
+            added ? FV.__(':count links added, they are being read.', { count: added }) : null,
+            other ? FV.__(':count links of other sites added: paste the text of each listing under it or fill in the price and the area.', { count: other }) : null
+        ].filter(Boolean);
+        return messages.length
+            ? back(p.type, item).with('status', messages.join(' '))
             : back(p.type, item).with('error', FV.__('These links have already been added or are not addresses of websites.'));
     });
 
@@ -761,47 +1043,12 @@
         var a = findAnalog(p.analog), item = A.objectOf(a), table = OBJECTS[typeOf(a)];
         FV.authorize('edit-valuation', item);
         var data = FV.validate(input, { text: ['required', 'string', 'max:60000'] }, { text: FV.__('Text of the listing') });
-        var listing = parseListing(data.text);
-        var rate = usdRate(null);
-        var changes = { title: a.title || listing.title, location: a.location || listing.location, rooms: a.rooms || listing.rooms };
-        if (listing.price !== null) {
-            changes.price = listing.price; changes.currency = listing.currency; changes.usd_rate = rate;
-            changes.price_uzs = listing.currency === 'USD' ? (rate ? round(listing.price * rate, 2) : null) : listing.price;
-        }
-        if (listing.area !== null) changes.area = listing.area;
-        var merged = Object.assign({}, a, changes);
-        if (Number(merged.price_uzs) > 0 && Number(merged.area) > 0) {
-            changes.status = READY; changes.note = null;
-            if (!a.adjustments) changes.adjustments = C.suggest();
-        }
-        FV.DB.update('analogs', a, changes, { quiet: true });
-        C.syncValue(table, item);
-        var ok = A.isUsable(a);
-        return back(typeOf(a), item).with(ok ? 'status' : 'error', ok ? FV.__('The listing has been read from the text.') : FV.__('The price or the area was not found in the text — fill them in.'));
+        return F2.fillFromText(a, data.text).then(function () {
+            C.syncValue(table, A.objectOf(a));
+            var fresh = FV.DB.find('analogs', a.id), ok = A.isUsable(fresh);
+            return back(typeOf(a), item).with(ok ? 'status' : 'error', ok ? FV.__('The listing has been read from the text.') : FV.__('The price or the area was not found in the text — fill them in.'));
+        });
     });
-
-    function parseListing(text) {
-        var s = String(text).replace(/ /g, ' ');
-        var out = { title: null, price: null, currency: 'UZS', area: null, rooms: null, location: null };
-        var firstLine = s.split(/\n/).map(function (l) { return l.trim(); }).filter(Boolean)[0];
-        if (firstLine) out.title = firstLine.slice(0, 250);
-        var price = s.match(/(\d[\d\s.,]*\d|\d)\s*(\$|у\.?\s*е\.?|y\.?\s*e\.?|usd|долл|dollar)/i) || s.match(/(\$)\s*(\d[\d\s.,]*\d|\d)/);
-        if (price) {
-            var raw = price[1] === '$' ? price[2] : price[1];
-            out.price = FV.parseNumber(raw.replace(/\s/g, ''));
-            out.currency = 'USD';
-        } else {
-            var sum = s.match(/(\d[\d\s.,]*\d)\s*(сум|сўм|so['‘’ʻ]?m|sum|uzs)/i);
-            if (sum) { out.price = FV.parseNumber(sum[1].replace(/\s/g, '')); out.currency = 'UZS'; }
-        }
-        var area = s.match(/(\d+(?:[.,]\d+)?)\s*(м²|m²|м2|m2|кв\.?\s*м|kv\.?\s*m)/i);
-        if (area) out.area = FV.parseNumber(area[1]);
-        var rooms = s.match(/(\d+)\s*[-–]?\s*(комнат|xonali|хонали|xona|хона)/i);
-        if (rooms) out.rooms = parseInt(rooms[1], 10);
-        if (!(out.price > 0)) out.price = null;
-        if (!(out.area > 0)) out.area = null;
-        return out;
-    }
 
     /** Uploads (or replaces) the photo of an analogue. */
     FV.on('POST', 'admin.analogs.photo.store', function (p, input) {

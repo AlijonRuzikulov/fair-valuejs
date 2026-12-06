@@ -81,7 +81,10 @@
                     '<form method="post" action="' + FV.route('admin.clients.passport') + '" enctype="multipart/form-data" class="passport-pop-body" data-busy-form>' +
                     '<label for="passport-files">' + t('Photo of the passport page or both sides of the ID card') + '</label>' +
                     '<input id="passport-files" class="input" type="file" name="files[]" accept="image/*,application/pdf" capture="environment" multiple required>' +
-                    '<p class="field-hint">' + t('Reading documents needs an AI key (ANTHROPIC_API_KEY in .env).') + '</p></form></details>';
+                    (FV.Server.documents()
+                        ? '<p class="field-hint">' + t('The data is read from the photo and the form opens filled in; check it before saving. The photo is not kept.') + '</p>' +
+                          '<button class="btn btn-info" type="submit" data-busy="' + t('Reading…') + '">' + t('Read the passport') + '</button>'
+                        : '<p class="field-hint">' + t('Reading documents needs an AI key (ANTHROPIC_API_KEY in .env).') + '</p>') + '</form></details>';
             }
             html += '</div></div>';
 
@@ -520,8 +523,25 @@
                 else if (file.size / 1024 > 10240) fail(FV.validationMessage('max.file', { attribute: FV.__('Photo of the passport'), max: 10240 }));
             }]
         }, { files: FV.__('Photo of the passport') });
-        return FV.back().with('error', FV.__('Reading documents needs an AI key (ANTHROPIC_API_KEY in .env).'));
+        if (!FV.Server.documents()) return FV.back().with('error', FV.__('Reading documents needs an AI key (ANTHROPIC_API_KEY in .env).'));
+
+        return FV.DocumentData.files(files.map(function (f) { return { name: f.name, mime: uploadMime(f), blob: f }; }))
+            .then(FV.Server.documents)
+            .then(function (read) {
+                var person = {};
+                FV.DocumentData.PERSON.forEach(function (k) { if (read.person && FV.filled(read.person[k])) person[k] = read.person[k]; });
+                FV.Activity.record('passport_read', null, null, { fields: Object.keys(person) });
+                if (!Object.keys(person).length) return FV.back().with('error', FV.__('Nothing was read from the photo. Take a clearer photo of the passport page or the ID card.'));
+                return FV.redirect(FV.route('admin.clients.create', { type: 'individual' })).withInput(person)
+                    .with('status', FV.__('The passport has been read: check the data before saving.'));
+            }, function (err) {
+                console.error(err);
+                return FV.back().with('error', FV.__('The documents could not be read: :reason', { reason: FV.Server.reason(err).slice(0, 200) }));
+            });
     });
+
+    /** The type of an uploaded photo or PDF (the browser may not know it). */
+    function uploadMime(f) { return f.type || (FV.fileExt(f) === 'pdf' ? 'application/pdf' : 'image/jpeg'); }
 
     FV.on('GET', 'admin.clients.export', function (p, q) {
         var type = typeOf(q.type);

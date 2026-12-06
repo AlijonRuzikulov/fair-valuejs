@@ -1,0 +1,13 @@
+// Cloudflare Workers: the site (static assets) and its server part (worker/index.js, /api/*).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fair-valuejs",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true }
+}

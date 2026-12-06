@@ -159,6 +159,7 @@ window.FV_ROUTES = {
 "admin.spare-parts.edit": "/admin/spare-parts/{id}/edit",
 "admin.system.index": "/admin/system",
 "admin.system.sessions.destroy": "/admin/system/sessions/{session}",
+"admin.system.server-token": "/admin/system/server-token",
 "admin.tools": "/admin/tools",
 "admin.users.index": "/admin/users",
 "admin.users.store": "/admin/users",
