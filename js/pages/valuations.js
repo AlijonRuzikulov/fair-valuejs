@@ -602,6 +602,8 @@
         }).join('') + '</ul>');
     }
     O.activityCard = activityCard;
+    /** The facts of an object (the module's facts()): [label, value] pairs. */
+    O.facts = function (mod, item) { return S[mod.slug] ? S[mod.slug].facts(item) : []; };
 
     function showPage(mod, item) {
         var P = S[mod.slug];

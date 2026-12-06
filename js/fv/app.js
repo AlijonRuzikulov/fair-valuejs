@@ -548,7 +548,7 @@
                 var saved = FV.request.full;
                 var res = hit.route.handler(Object.assign({}, hit.params), query, { partial: true });
                 return Promise.resolve(res).then(function (view) {
-                    var html = typeof view === 'string' ? view : (view && (view.partial || view.content)) || '';
+                    var html = typeof view === 'string' ? view : (view && (view.partial || view.content || view.document)) || '';
                     FV.request.full = saved;
                     return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html' } });
                 });
@@ -712,6 +712,7 @@
 
     function draw(view) {
         if (typeof view === 'string') view = { layout: 'bare', content: view };
+        if (view.document) { writeDocument(view); return; }
         var layout = view.layout || 'admin';
         var html = layout === 'bare' ? view.content : FV.layouts[layout](view);
         paint(html, view.bodyClass || (layout === 'admin' ? FV.cls('admin', { 'theme-classic': FV.Theme.classic(), 'accent-orange': FV.Theme.classic() && FV.Theme.orange() }) : ''));
@@ -719,6 +720,32 @@
         try { if (FV.initPage) FV.initPage(); } catch (e) { console.error(e); }
         if (view.init) { try { view.init(document.getElementById('app')); } catch (e) { console.error(e); } }
     }
+
+    /**
+     * A page that is a document of its own (the certificate, the contract,
+     * the report): its whole HTML, with its own styles, replaces the panel.
+     * The panel is drawn again (a reload) when a link leads back to it.
+     */
+    function writeDocument(view) {
+        teardown();
+        document.open();
+        document.write(view.document);
+        document.close();
+        window.addEventListener('hashchange', function () { location.reload(); });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-print]'), function (btn) {
+            btn.addEventListener('click', function () { window.print(); });
+        });
+        if (typeof window.qrcode === 'function') {
+            Array.prototype.forEach.call(document.querySelectorAll('[data-qr]'), function (el) {
+                var qr = window.qrcode(0, 'M');
+                qr.addData(el.dataset.qr);
+                qr.make();
+                el.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+            });
+        }
+        if (view.init) { try { view.init(document); } catch (e) { console.error(e); } }
+    }
+    FV.writeDocument = writeDocument;
 
     /** App\Support\AdminTheme */
     FV.Theme = {
