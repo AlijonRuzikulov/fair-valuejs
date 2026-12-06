@@ -291,7 +291,7 @@
         oked: '', membership: '', report_city: 'Toshkent', insurance_policy: '', chief_accountant: '',
         contract_number_format: '{n}-{yy}', report_number_format: '{yyyy}/{nnnn}', require_approval: '0', vat_rate: '0',
         report_script: 'latn', admin_theme: 'classic', admin_color: 'azure', stat_years: '', stat_reports: '', stat_clients: '',
-        stat_banks: '', labor_rate: '120000', public_site: '0'
+        stat_banks: '', labor_rate: '120000'
     };
     var ORG_OWN = ['legal_name', 'legal_name_ru', 'director', 'chief_accountant', 'license', 'insurance_policy', 'membership',
         'inn', 'oked', 'phone', 'phone2', 'email', 'address', 'bank_name', 'bank_account', 'bank_mfo',
