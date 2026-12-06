@@ -798,6 +798,7 @@
 
     /** The landmarks of a district (LandmarkController): those typed before, then the portal's list. */
     FV.api('/admin/landmarks', function (q) {
+        FV.throttle('landmarks', 30, 1);
         var d = q.district_id ? FV.DB.find('districts', q.district_id) : null;
         if (!d) return { items: [], failed: false };
         var items = {}, list = [];
@@ -814,8 +815,9 @@
 
     /** Address search of the map (Nominatim, as MapSearchController asks it). */
     FV.api('/admin/map/search', function (q) {
+        FV.throttle('map.search', 30, 1);
         var query = String(q.q || '').trim();
-        if (query.length < 3) return [];
+        if (query.length < 3 || query.length > 200) return [];
         var url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=uz&accept-language=uz,ru&q=' + encodeURIComponent(query);
         return window.fetch(url, { headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (list) {
             return (list || []).filter(function (p) { return p && p.lat && p.lon && p.display_name; }).map(function (p) { return { label: p.display_name, lat: Number(p.lat), lng: Number(p.lon) }; });
@@ -833,7 +835,98 @@
     });
 
     /** Where a value was valued before in another workspace (only who and when). */
-    FV.api('/admin/history', function () { return { items: [] }; });
+    FV.History = (function () {
+        var FIELDS = ['passport', 'pinfl', 'inn', 'cadastral', 'vin', 'plate'];
+        function normalize(field, value) {
+            value = String(value).trim().toUpperCase();
+            var digits = value.replace(/\D/g, ''), plain = value.replace(/[^A-Z0-9]/g, '');
+            switch (field) {
+                case 'passport': return /^[A-Z]{2}\d{7}$/.test(plain) ? plain : null;
+                case 'pinfl': return digits.length === 14 ? digits : null;
+                case 'inn': return digits.length === 9 ? digits : null;
+                case 'cadastral': return digits.length >= 8 ? digits : null;
+                case 'vin': return plain.length >= 11 && plain.length <= 17 ? plain : null;
+                case 'plate': return plain.length >= 6 && plain.length <= 10 ? plain : null;
+            }
+            return null;
+        }
+        /** Records of the workspaces other than the current one. */
+        function elsewhere(table) {
+            var id = FV.Tenant.id();
+            return FV.DB.all(table).filter(function (r) {
+                if (r.deleted_at) return false;
+                return id === null ? r.organization_id != null : (r.organization_id == null || r.organization_id !== id);
+            });
+        }
+        function strip(v, chars) { v = String(v === null || v === undefined ? '' : v); chars.forEach(function (c) { v = v.split(c).join(''); }); return v; }
+        function ofObjects(table, match) {
+            return elsewhere(table).filter(match).slice(0, 50).map(function (o) {
+                return { organization_id: o.organization_id || null, date: FV.date.parse(o.valuation_date || o.contract_date || o.created_at), kind: FV.FieldNames.subject(FV.MORPH[table]) };
+            });
+        }
+        function ofClients(match) {
+            var clients = elsewhere('clients').filter(match).slice(0, 50);
+            if (!clients.length) return [];
+            var ids = clients.map(function (c) { return c.id; });
+            var links = FV.DB.all('client_object').filter(function (l) { return ids.indexOf(l.client_id) >= 0; });
+            var rows = [], groups = {}, order = [];
+            links.forEach(function (l) { if (!groups[l.object_type]) { groups[l.object_type] = []; order.push(l.object_type); } groups[l.object_type].push(l.object_id); });
+            order.forEach(function (alias) {
+                var table = FV.TABLE_OF[alias];
+                if (table && ['real_estates', 'assets', 'vehicles', 'other_assets', 'damage_cases'].indexOf(table) >= 0) rows = rows.concat(ofObjects(table, function (o) { return groups[alias].indexOf(o.id) >= 0; }));
+            });
+            var withObjects = links.map(function (l) { return l.client_id; });
+            return rows.concat(clients.filter(function (c) { return withObjects.indexOf(c.id) < 0; }).map(function (c) {
+                return { organization_id: c.organization_id || null, date: FV.date.parse(c.created_at), kind: FV.FieldNames.subject('client') };
+            }));
+        }
+        function find(field, value) {
+            var key = normalize(field, value);
+            if (key === null) return [];
+            var found;
+            if (field === 'passport') found = ofClients(function (c) { return c.passport_series === key.slice(0, 2) && String(c.passport_number) === key.slice(2); });
+            else if (field === 'pinfl') found = ofClients(function (c) { return String(c.pinfl) === key; });
+            else if (field === 'inn') found = ofClients(function (c) { return String(c.inn) === key; });
+            else if (field === 'cadastral') found = ofObjects('real_estates', function (o) { return strip(o.cadastral_number, [':', ' ', '-', '/', '.']) === key; });
+            else {
+                var col = field === 'vin' ? 'vin' : 'plate_number';
+                var m = function (o) { return strip(String(o[col] || '').toUpperCase(), [' ', '-']) === key; };
+                found = ofObjects('vehicles', m).concat(ofObjects('damage_cases', m));
+            }
+            found = found.filter(function (r) { return r.date; }).map(function (r, i) { return [r, i]; })
+                .sort(function (a, b) { return (b[0].date - a[0].date) || (a[1] - b[1]); }).map(function (p) { return p[0]; });
+            var seen = {}, out = [];
+            found.forEach(function (r) {
+                var k = r.organization_id + '|' + FV.date.format(r.date, 'Y-m-d') + '|' + r.kind;
+                if (seen[k] || out.length >= 10) return;
+                seen[k] = true; out.push(r);
+            });
+            return out.map(function (r) {
+                var org = r.organization_id ? FV.DB.find('organizations', r.organization_id) : null;
+                return { organization: org ? org.name : String(FV.Setting.main('name') || ''), date: FV.date.format(r.date, 'd.m.Y'), kind: r.kind };
+            });
+        }
+        return { FIELDS: FIELDS, normalize: normalize, find: find };
+    })();
+
+    /** HistoryController: the field and the value are validated, then searched. */
+    FV.api('/admin/history', function (q) {
+        FV.throttle('history', 60, 1);
+        var field = q.field, value = q.value, errors = {};
+        var msg = function (rule, key, extra) { return FV.validationMessage(rule, Object.assign({ attribute: FV.attributeName(key) }, extra || {})); };
+        if (!FV.filled(field)) errors.field = [msg('required', 'field')];
+        else if (FV.History.FIELDS.indexOf(String(field)) < 0) errors.field = [msg('in', 'field')];
+        if (!FV.filled(value)) errors.value = [msg('required', 'value')];
+        else if (typeof value !== 'string') errors.value = [msg('string', 'value')];
+        else if (value.length > 40) errors.value = [msg('max.string', 'value', { max: 40 })];
+        var keys = Object.keys(errors);
+        if (keys.length) {
+            var first = errors[keys[0]][0], more = keys.length - 1;
+            if (more) first += ' ' + FV.trans_choice('(and :count more error)|(and :count more errors)', more, { count: more });
+            return new Response(JSON.stringify({ message: first, errors: errors }), { status: 422, headers: { 'Content-Type': 'application/json' } });
+        }
+        return { items: FV.History.find(field, value) };
+    });
 
     /* Answers of fetch(): districts of a region, the history of a value */
     FV.api('/admin/districts', function (q) {

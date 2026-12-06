@@ -876,6 +876,7 @@
 
     /** The registration certificate is read by the AI of the server; a browser has none. */
     FV.on('POST', 'admin.vehicles.tech-passport', function (p, input) {
+        FV.throttle('vehicles.tech-passport', 10, 1);
         var item = O.find(M.vehicles, p.id);
         FV.authorize('edit-valuation', item);
         input.files = list(input.files).filter(function (f) { return f instanceof File; });

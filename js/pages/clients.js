@@ -510,6 +510,7 @@
 
     /** "Qo'shish yangi (pasport)": reading a passport needs the AI of the server. */
     FV.on('POST', 'admin.clients.passport', function (p, input) {
+        FV.throttle('clients.passport', 10, 1);
         var files = (Array.isArray(input.files) ? input.files : []).filter(function (f) { return f instanceof File && (f.name || f.size); });
         FV.validate(Object.assign({}, input, { files: files }), {
             files: ['required', 'array', 'min:1', 'max:2'],

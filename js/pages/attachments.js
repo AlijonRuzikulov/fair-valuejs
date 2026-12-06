@@ -294,6 +294,7 @@
 
     /** Turns a picture taken sideways. */
     FV.on('POST', 'admin.attachments.rotate', function (p, input) {
+        FV.throttle('attachments.rotate', 60, 1);
         var a = find(p.attachment);
         var owner = A.owner(a), table = TABLE_OF[a.attachable_type];
         authorizeChange(owner, table);

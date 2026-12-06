@@ -593,6 +593,7 @@
     }
 
     FV.on('POST', 'admin.analogs.store', function (p, input) {
+        FV.throttle('analogs.store', 20, 1);
         var item = objectOf(p.type, p.id), table = OBJECTS[p.type];
         var mode = input.mode;
         if (mode === 'search') return back(p.type, item).with('error', FV.__('Automatic search needs an AI key (ANTHROPIC_API_KEY in .env).'));
@@ -756,6 +757,7 @@
 
     /** Reads the price and the area out of the pasted text of a listing. */
     FV.on('POST', 'admin.analogs.text', function (p, input) {
+        FV.throttle('analogs.text', 30, 1);
         var a = findAnalog(p.analog), item = A.objectOf(a), table = OBJECTS[typeOf(a)];
         FV.authorize('edit-valuation', item);
         var data = FV.validate(input, { text: ['required', 'string', 'max:60000'] }, { text: FV.__('Text of the listing') });
@@ -803,6 +805,7 @@
 
     /** Uploads (or replaces) the photo of an analogue. */
     FV.on('POST', 'admin.analogs.photo.store', function (p, input) {
+        FV.throttle('analogs.photo.store', 30, 1);
         var a = findAnalog(p.analog), item = A.objectOf(a), table = OBJECTS[typeOf(a)];
         FV.authorize('edit-valuation', item);
         var file = input.photo instanceof File ? input.photo : null;

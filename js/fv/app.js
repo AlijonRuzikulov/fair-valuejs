@@ -647,6 +647,8 @@
         document.body.className = bodyClass || '';
         app.innerHTML = html;
         document.documentElement.lang = (FV.LOCALES[FV.currentLocale()] || {}).html || FV.currentLocale();
+        var hm = document.querySelector('meta[name="history-url"]');
+        if (hm) hm.dataset.title = FV.__('Valued before in another organisation:');
     }
 
     /**
