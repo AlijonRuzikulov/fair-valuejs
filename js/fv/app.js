@@ -727,6 +727,11 @@
      * The panel is drawn again (a reload) when a link leads back to it.
      */
     function writeDocument(view) {
+        // While index.html is still parsed, document.open() would only add to it: wait for its end.
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () { setTimeout(function () { writeDocument(view); }, 0); }, { once: true });
+            return;
+        }
         teardown();
         document.open();
         document.write(view.document);
