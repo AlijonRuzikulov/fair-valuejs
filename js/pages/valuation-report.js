@@ -1444,6 +1444,30 @@
         return FV.redirect(FV.route('admin.real-estates.report.edit', item.id) + step).with('status', __('Changes saved.'));
     });
 
+    /*
+     * Filling the object and its owner from scans of documents
+     * (DocumentReadController): reading needs an AI key, which this
+     * browser version does not have, so it ends as the original does
+     * without one; the review and the apply have no read result and lead
+     * back to the preparation of the report.
+     */
+    FV.on('POST', 'admin.real-estates.documents.read', function (p, input) {
+        FV.throttle('real-estates.documents.read', 10, 1);
+        var item = find(p.id);
+        FV.authorize('edit-valuation', item);
+        FV.validate(input, { files: ['required', 'array', 'min:1', 'max:6'], 'files.*': ['integer'] }, { files: FV.__('Documents') });
+        return FV.back().with('error', FV.__('Reading documents needs an AI key (ANTHROPIC_API_KEY in .env).'));
+    });
+
+    ['GET:admin.real-estates.documents.review', 'POST:admin.real-estates.documents.apply'].forEach(function (r) {
+        var parts = r.split(':');
+        FV.on(parts[0], parts[1], function (p) {
+            var item = find(p.id);
+            FV.authorize('edit-valuation', item);
+            return FV.redirect(FV.route('admin.real-estates.report.edit', item.id));
+        });
+    });
+
     FV.RealEstateReport.html = reportHtml;
     FV.RealEstateReport.render = render;
 })();
