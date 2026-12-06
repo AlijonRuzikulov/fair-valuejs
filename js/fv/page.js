@@ -1424,6 +1424,7 @@ FV.initPage = function () {
   // "Akt": the window of the valuation portal over the list or the object page. Without the
   // window (an error, or a new tab) the same link opens the act as a page.
   function initAct(root, dialog) {
+    if (FVG.fillFiles) FVG.fillFiles(root);
     $$('[data-act-close]', root).forEach(function (button) {
       button.addEventListener('click', function () { dialog.close(); });
     });
@@ -1458,6 +1459,8 @@ FV.initPage = function () {
           .then(function (r) {
             if (!r.ok) return;
             var image = $('[data-act-image]', slide);
+            // A picture kept in the browser (IndexedDB) is read again; the original asks the server anew.
+            if (image.dataset.attachment && FVG.fillFiles) { FVG.fillFiles(slide); return; }
             image.src = image.src.split('?')[0] + '?v=' + Date.now();
           })
           .catch(function () {})

@@ -541,6 +541,30 @@
                 return new Response(JSON.stringify({ message: String(err && err.message || err) }), { status: err && err.status || 500, headers: { 'Content-Type': 'application/json' } });
             });
         }
+        // A form sent with fetch() (a picture turned in the act window): its handler runs; a redirect is followed as a page would be.
+        var verb = String((init && init.method) || 'GET').toUpperCase();
+        if (verb !== 'GET' && verb !== 'HEAD') {
+            var body = {};
+            if (init && typeof FormData !== 'undefined' && init.body instanceof FormData) init.body.forEach(function (v, n) { assign(body, nameParts(n), v); });
+            body = laravelInput(body);
+            if (body._method) verb = String(body._method).toUpperCase();
+            delete body._method; delete body._token;
+            var sent2 = match(verb, path);
+            if (sent2) {
+                var line = FV.requestLine;
+                return Promise.resolve().then(function () {
+                    FV.requestLine = verb + ' ' + path;
+                    return sent2.route.handler(sent2.params, body, { ajax: true });
+                }).then(function () {
+                    FV.requestLine = line;
+                    FV.DB.save();
+                    return new Response('', { status: 200, headers: { 'Content-Type': 'text/html' } });
+                }, function (err) {
+                    FV.requestLine = line;
+                    return new Response(JSON.stringify({ message: String(err && err.message || err) }), { status: err && err.status || 500, headers: { 'Content-Type': 'application/json' } });
+                });
+            }
+        }
         // A page of the panel asked as a fragment (the act window): drawn without the layout.
         var hit = match('GET', path);
         if (hit) {
