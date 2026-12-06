@@ -898,7 +898,7 @@
 
         var files = input.files;
         return FV.DocumentData.files(files.map(function (f) { return { name: f.name, mime: f.type || (FV.fileExt(f) === 'pdf' ? 'application/pdf' : 'image/jpeg'), blob: f }; }))
-            .then(FV.Server.documents)
+            .then(FV.Server.readDocuments)
             .then(function (read) {
                 return files.reduce(function (chain, f) {
                     return chain.then(function () { return FV.Attachment.keep(M.vehicles.table, item, f, 'technical_passport'); });

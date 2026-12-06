@@ -1487,7 +1487,7 @@
             return FV.Files.get(FV.Attachment.key(a)).then(function (blob) { return blob ? { name: a.name, mime: a.mime, blob: blob } : null; });
         })).then(function (list) {
             return FV.DocumentData.files(list.filter(Boolean));
-        }).then(FV.Server.documents).then(function (result) {
+        }).then(FV.Server.readDocuments).then(function (result) {
             FV.Activity.record('documents_read', TABLE, item, { files: attachments.map(function (a) { return a.name; }) });
             FV.Session.put(docKey(item), { files: attachments.map(function (a) { return a.id; }), result: result });
             return FV.redirect(FV.route('admin.real-estates.documents.review', item.id));

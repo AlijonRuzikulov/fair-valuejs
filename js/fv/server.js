@@ -132,7 +132,7 @@
             });
         },
         /** ClaudeDocumentAi::read */
-        documents: function (files) {
+        readDocuments: function (files) {
             return S.post('ai/documents', { files: files }).then(function (data) {
                 if (data.error === 'refusal') throw new Error(FV.__('The AI service declined the request.'));
                 if (data.error === 'incomplete') throw new Error(FV.__('The documents could not be read completely.'));
@@ -495,7 +495,7 @@
             return { id_card: 'passport', passport: 'passport', cadastral_extract: 'cadastral', technical_passport: 'technical_passport', contract: 'contract', photo: 'photo' }[kind] || null;
         },
 
-        /** Images and PDFs of stored files ({name, mime, blob}), ready for FV.Server.documents(). */
+        /** Images and PDFs of stored files ({name, mime, blob}), ready for FV.Server.readDocuments(). */
         files: function (list) {
             return Promise.all(list.slice(0, MAX_FILES).map(function (f) {
                 if (!f.blob) return null;

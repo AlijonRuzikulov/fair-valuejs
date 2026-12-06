@@ -8,7 +8,7 @@
     'use strict';
 
     var FV = window.FV;
-    var KEY = 'fairvalue-db-v2';
+    var KEY = 'fairvalue-db-v3';
 
     var SOFT = ['clients', 'real_estates', 'assets', 'vehicles', 'other_assets', 'damage_cases'];
     var TABLES = ['users', 'organizations', 'regions', 'districts', 'landmarks', 'clients', 'client_object', 'real_estates', 'assets', 'vehicles',
@@ -50,7 +50,7 @@
                 return;
             } catch (e) { console.error(e); }
         }
-        DB.reset(true);
+        DB.reset();
     };
 
     DB.save = function () {
@@ -62,8 +62,8 @@
 
     DB.size = function () { try { return (localStorage.getItem(KEY) || '').length * 2; } catch (e) { return 0; } };
 
-    /** The directory of regions and the first administrator (DatabaseSeeder), with the sample data when asked (DemoSeeder). */
-    DB.reset = function (withDemo) {
+    /** The directory of regions and the first administrator (DatabaseSeeder). */
+    DB.reset = function () {
         var d = blank();
         var R = window.FV_REGIONS || { regions: [], districts: [] };
         var stamp = FV.date.now();
@@ -72,34 +72,13 @@
         d.seq.regions = Math.max.apply(null, d.tables.regions.map(function (r) { return r.id; }).concat([0]));
         d.seq.districts = Math.max.apply(null, d.tables.districts.map(function (r) { return r.id; }).concat([0]));
 
-        if (withDemo && window.FV_DEMO) {
-            var demo = clone(window.FV_DEMO.tables);
-            var shift = FV.date.clock().getTime() - FV.date.parse(window.FV_DEMO.taken).getTime();
-            var days = Math.round(shift / 86400000);
-            Object.keys(demo).forEach(function (t) {
-                if (!d.tables[t]) return;
-                demo[t].forEach(function (row) {
-                    Object.keys(row).forEach(function (k) {
-                        var v = row[k];
-                        if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(v)) return;
-                        if (/birth_date|passport_issued_at|access_until|certificate_date/.test(k)) return;
-                        var dt = FV.date.parse(v);
-                        if (v.length > 10) row[k] = FV.date.str(new Date(dt.getTime() + shift));
-                        else row[k] = FV.date.day(FV.date.addDays(dt, days));
-                    });
-                });
-                d.tables[t] = demo[t];
-                d.seq[t] = Math.max.apply(null, demo[t].map(function (r) { return r.id || 0; }).concat([0]));
-            });
-        } else {
-            d.tables.users = [{
-                id: 1, name: 'Administrator', email: 'admin@fairvalue.uz', phone: null, role: 'admin', position: 'Direktor',
-                certificate_number: null, is_active: true, last_login_at: null, email_verified_at: null,
-                password: FV.hashPassword('admin12345'), remember_token: null, created_at: stamp, updated_at: stamp,
-                certificate_date: null, certificate_issuer: null, access_until: null, organization_id: null
-            }];
-            d.seq.users = 1;
-        }
+        d.tables.users = [{
+            id: 1, name: 'Administrator', email: 'admin@fairvalue.uz', phone: null, role: 'admin', position: 'Direktor',
+            certificate_number: null, is_active: true, last_login_at: null, email_verified_at: null,
+            password: FV.hashPassword('admin12345'), remember_token: null, created_at: stamp, updated_at: stamp,
+            certificate_date: null, certificate_issuer: null, access_until: null, organization_id: null
+        }];
+        d.seq.users = 1;
         DB.data = d;
         DB.save();
     };

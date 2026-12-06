@@ -526,7 +526,7 @@
         if (!FV.Server.documents()) return FV.back().with('error', FV.__('Reading documents needs an AI key (ANTHROPIC_API_KEY in .env).'));
 
         return FV.DocumentData.files(files.map(function (f) { return { name: f.name, mime: uploadMime(f), blob: f }; }))
-            .then(FV.Server.documents)
+            .then(FV.Server.readDocuments)
             .then(function (read) {
                 var person = {};
                 FV.DocumentData.PERSON.forEach(function (k) { if (read.person && FV.filled(read.person[k])) person[k] = read.person[k]; });
