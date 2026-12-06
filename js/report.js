@@ -46,7 +46,11 @@
 
   window.PagedConfig = {
     auto: true,
-    before: function () { renderQr(); },
+    before: function () {
+      renderQr();
+      // The pictures are kept in the browser: they are put in before the pages are laid out.
+      if (window.FV && window.FV.fillDocumentFiles) return window.FV.fillDocumentFiles(document);
+    },
     after: function () {
       loading.remove();
       buildToolbar();

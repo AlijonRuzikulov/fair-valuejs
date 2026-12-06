@@ -187,7 +187,7 @@
         var pledgee = FV.Obj.withRole('real_estates', o, 'pledgee');
         return {
             script: FV.Setting.get('report_script') === 'cyrl' ? 'cyrl' : 'latn',
-            report_date: FV.date.str(o.completed_at ? FV.date.parse(o.completed_at) : FV.date.clock()),
+            report_date: FV.date.format(o.completed_at ? FV.date.parse(o.completed_at) : FV.date.clock(), 'Y-m-d'),
             letter_number: o.contract_number || null,
             value_type: R.MARKET_VALUE,
             currency_text: "O'zbek so'mi, UZS",
