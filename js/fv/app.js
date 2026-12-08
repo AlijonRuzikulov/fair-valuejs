@@ -259,7 +259,12 @@
     FV.isRedirect = function (x) { return x instanceof Redirect; };
 
     /** A failed validation: back with the messages and the input (ValidationException). */
-    function ValidationError(errors) { this.errors = errors; }
+    // ValidationException::withMessages(): every message becomes a list of messages.
+    function ValidationError(errors) {
+        var out = {};
+        Object.keys(errors || {}).forEach(function (k) { out[k] = Array.isArray(errors[k]) ? errors[k] : [errors[k]]; });
+        this.errors = out;
+    }
     FV.ValidationError = ValidationError;
     FV.fail = function (errors) { throw new ValidationError(errors); };
 
@@ -703,6 +708,13 @@
             return;
         }
         if (r.opts.guest && FV.Auth.check()) { FV.go(FV.route('admin.dashboard'), true); return; }
+        // EnsureAccessAllowsChanges: once the access has ended a form (create / edit) does not open:
+        // back where the person was, with the message (not to the form itself again).
+        if (r.opts.auth !== false && r.opts.readonlyOk !== true && /\.(create|edit)$/.test(r.name) && !FV.Access.allowsChanges()) {
+            flashNext.error = FV.Access.lockedMessage();
+            FV.go(lastPage && lastPage !== page ? '#' + lastPage : FV.route('admin.dashboard'), true);
+            return;
+        }
 
         var samePath = lastPage && lastPage.split('?')[0] === FV.request.path;
         var before = lastPage, beforePrevious = previous;

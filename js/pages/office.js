@@ -222,5 +222,5 @@
         if (password) FV.Activity.record('password_changed', 'users', user, null, user.name);
 
         return FV.back().with('status', __('Profile updated.'));
-    });
+    }, { readonlyOk: true }); // EnsureAccessAllowsChanges::ALWAYS: the person's own password after the end too
 })();
