@@ -1109,7 +1109,7 @@ a.page-link:hover { background: var(--neutral-soft); }
 
 /* --- Analogues (comparative approach) -------------------------------- */
 
-.analog-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.analog-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-bottom: 14px; }
 .analog-tool { display: grid; gap: 8px; align-content: start; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2, #fafbff); }
 .analog-tool .btn { justify-self: start; }
 .analog-tool textarea.input { min-height: 74px; }

@@ -264,19 +264,12 @@
         var result = C.calculate(C.comparedArea(item), analogs, options);
         var canEdit = FV.can('edit-valuation', item);
         var sites = FV.Server.domains().join(', ');
-        var ai = FV.Server.ai();
         var pending = analogs.filter(A.isPending);
         var store = FV.route('admin.analogs.store', { type: type, id: item.id });
         var html = '';
 
         if (canEdit) {
             html += '<div class="analog-tools">' +
-                '<form method="post" action="' + store + '" class="analog-tool"' + (FV.session('find_analogs') ? ' data-auto-submit' : '') + '>' + X.hidden('mode', 'search') +
-                '<p class="analog-tool-title">' + FV.icon('sparkles', 18) + ' ' + t('Find automatically') + '</p>' +
-                '<p class="field-hint">' + (ai
-                    ? t('AI looks for offers similar to this object (type, area, rooms, district) on :sites and reads them. It takes up to a minute.', { sites: sites })
-                    : t('Needs an AI key: ANTHROPIC_API_KEY in the .env file. Until then, paste links to listings.')) + '</p>' +
-                '<button class="btn btn-primary" type="submit"' + (ai ? '' : ' disabled') + ' data-busy="' + t('Searching…') + '">' + FV.icon('search', 16) + ' ' + t('Find analogues') + '</button></form>' +
                 '<form method="post" action="' + store + '" class="analog-tool">' + X.hidden('mode', 'links') +
                 '<label class="analog-tool-title" for="analog-links">' + FV.icon('external-link', 18) + ' ' + t('Add by links') + '</label>' +
                 '<textarea id="analog-links" class="input" name="links" rows="3" placeholder="https://www.olx.uz/d/obyavlenie/…" required></textarea>' +
@@ -640,12 +633,6 @@
             });
             return added;
         },
-        /** Asks the AI for listings similar to the object and saves them to be read. */
-        search: function (table, item) {
-            return FV.Server.search(F2.subject(table, item)).then(function (urls) {
-                return F2.addLinks(table, item, urls.slice(0, CFG.searchResults));
-            });
-        },
         /**
          * Reads the page of a saved link. A page of search results adds the
          * listings closest to the object as separate analogues.
@@ -704,23 +691,10 @@
             var lines = text.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l.length >= 8; });
             var listing = L.merge(L.empty(a.url), L.fromText(text));
             if (listing.title === null) listing.title = a.title || (lines[0] !== undefined ? lines[0].slice(0, 250) : null);
-            var ai = FV.Server.ai()
-                ? FV.Server.extract('URL: ' + a.url + '\n\nPage text (copied from the browser):\n' + text).then(function (found) {
-                    if (found.length) {
-                        found[0].url = null;
-                        var own = {};
-                        Object.keys(found[0]).forEach(function (k) { if (found[0][k] !== null) own[k] = found[0][k]; });
-                        // The AI reads the text as a whole; the labelled values fill what it missed.
-                        listing = L.merge(own, listing);
-                    }
-                }, function (err) { console.error(err); })
-                : Promise.resolve();
-            return ai.then(function () {
-                listing.url = a.url;
-                FV.DB.update('analogs', a, applied(table, item, a, listing), { quiet: true });
-                leaveOutOutliers(table, item, [a]);
-                return a;
-            });
+            listing.url = a.url;
+            FV.DB.update('analogs', a, applied(table, item, a, listing), { quiet: true });
+            leaveOutOutliers(table, item, [a]);
+            return Promise.resolve(a);
         },
         /** What the analogues are compared with. */
         subject: function (table, item) {
@@ -753,22 +727,9 @@
         }, values);
     }
 
-    /** The listings of a page: its own data, completed by the AI when there is one. */
+    /** The listings of a page: the data the page itself holds. */
     function read(html, url) {
-        var own = L.parse(html, url);
-        if (!FV.Server.ai()) return Promise.resolve([own]);
-        return FV.Server.extract(L.digest(html, url)).then(function (found) {
-            if (found.length === 1) {
-                // One listing: values from the page's own data win, AI fills the gaps.
-                found[0].url = null;
-                return [L.merge(own, found[0])];
-            }
-            return found.length ? found : [own];
-        }, function (err) {
-            // Without AI the page's own data is still used.
-            console.error(err);
-            return [own];
-        });
+        return Promise.resolve([L.parse(html, url)]);
     }
 
     /** For a page with several listings: those closest to the object first. */
@@ -873,17 +834,6 @@
         FV.throttle('analogs.store', 20, 1);
         var item = objectOf(p.type, p.id), table = OBJECTS[p.type];
         var mode = input.mode;
-        if (mode === 'search') {
-            if (!FV.Server.ai()) return back(p.type, item).with('error', FV.__('Automatic search needs an AI key (ANTHROPIC_API_KEY in .env).'));
-            return F2.search(table, item).then(function (added) {
-                FV.Activity.record('analogs', table, item, { mode: 'search', added: added });
-                return back(p.type, item).with(added ? 'status' : 'error', added
-                    ? FV.__(':count listings found, they are being read.', { count: added })
-                    : FV.__('No suitable listings were found. Paste links to listings yourself.'));
-            }, function (err) {
-                return back(p.type, item).with('error', FV.__('The search failed: :reason', { reason: FV.Server.reason(err).slice(0, 200) }));
-            });
-        }
         if (mode === 'manual') {
             input.price = normalize(input.price);
             input.area = normalize(input.area);

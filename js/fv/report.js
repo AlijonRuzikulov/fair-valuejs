@@ -302,6 +302,16 @@
         out.push([FV.__('At least three analogues for the comparative approach'), applied.indexOf('comparative') < 0 || included >= 3]);
         out.push([FV.__('Values of the applied approaches'), applied.length > 0 && applied.every(function (a) { return o['value_' + a] !== null && o['value_' + a] !== undefined; })]);
         out.push([FV.__('Market value'), o.market_value !== null && o.market_value !== undefined]);
+        // ENSO, NSO 6 pp. 128-129, 202-203: the results are reconciled by criteria, not simply averaged,
+        // and a large gap between them is explained in the report.
+        if (applied.length > 1) {
+            var w = R.reconciliation(o).weights, ws = applied.map(function (a) { return w[a] || 0; });
+            out.push([FV.__('Weights of the approaches set by the criteria (not a simple average)'), ws.some(function (x) { return Math.abs(x - ws[0]) > 0.0001; })]);
+            var vals = applied.map(function (a) { return Number(o['value_' + a]); }).filter(function (v) { return v > 0; });
+            if (vals.length > 1) {
+                out.push([FV.__('Results of the approaches differ by less than 30% (otherwise explain why)'), Math.max.apply(null, vals) / Math.min.apply(null, vals) <= 1.3]);
+            }
+        }
         out.push([FV.__('Report number (given when the valuation is completed)'), FV.filled(o.report_number)]);
         out.push([FV.__('Photos of the object'), FV.Obj.attachments('real_estates', o).some(isImage)]);
         out.push([FV.__('Company details (TIN, bank account)'), FV.filled(FV.Setting.get('inn')) && FV.filled(FV.Setting.get('bank_account'))]);

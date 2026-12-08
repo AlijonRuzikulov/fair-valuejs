@@ -225,13 +225,12 @@
 
     /**
      * The server part of the site (Cloudflare Worker, worker/index.js): it reads
-     * listing pages and talks to the AI; its access key is kept in this browser.
+     * listing pages and their photos; its access key is kept in this browser.
      */
     function serverCard() {
         var S = FV.Server, yes = __('Yes'), no = __('No');
         var rows = [
             [__('Answers'), S.reachable() ? yes : no],
-            [__('AI key'), S.reachable() ? (S.ai() || (S.needsToken() && !S.unlocked()) ? yes : no) : '—'],
             [__('Listing sites'), S.domains().join(', ')]
         ];
         var body = '<dl class="details" style="grid-template-columns: 1fr">' + rows.map(function (r) { return X.detail(r[0], r[1]); }).join('') + '</dl>';

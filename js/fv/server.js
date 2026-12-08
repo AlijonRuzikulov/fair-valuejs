@@ -1,9 +1,8 @@
 /*
- * What the original server does and a browser cannot: the server part of the
- * site on Cloudflare Workers (worker/index.js) reads listing pages and talks
- * to the AI. Here: the link to it (FV.Server), the reading of a listing page
- * without AI (ListingParser) and the cleaning of data read from documents
- * (DocumentData).
+ * What a browser cannot do by itself: the server part of the site on
+ * Cloudflare Workers (worker/index.js) opens listing pages and their photos.
+ * Here: the link to it (FV.Server) and the reading of a listing page
+ * (ListingParser). No AI is used.
  */
 (function () {
     'use strict';
@@ -11,7 +10,7 @@
     var FV = window.FV;
     var TOKEN_KEY = 'fairvalue-server-token';
     var DEFAULT_DOMAINS = ['olx.uz', 'uybor.uz', 'realt24.uz', 'domtut.uz'];
-    var state = { reachable: false, ai: false, documents: false, domains: DEFAULT_DOMAINS.slice(), token: false };
+    var state = { reachable: false, domains: DEFAULT_DOMAINS.slice(), token: false };
 
     function ServerError(kind, message) { this.name = 'ServerError'; this.kind = kind; this.message = message || kind; }
     ServerError.prototype = Object.create(Error.prototype);
@@ -30,7 +29,7 @@
                 if (!r.ok || !/json/.test(r.headers.get('Content-Type') || '')) return;
                 return r.json().then(function (data) {
                     state = {
-                        reachable: true, ai: !!data.ai, documents: !!data.documents, token: !!data.token,
+                        reachable: true, token: !!data.token,
                         domains: Array.isArray(data.domains) && data.domains.length ? data.domains : DEFAULT_DOMAINS.slice()
                     };
                 });
@@ -45,9 +44,6 @@
         setToken: function (value) {
             try { if (value) localStorage.setItem(TOKEN_KEY, value); else localStorage.removeItem(TOKEN_KEY); } catch (e) { /* storage unavailable */ }
         },
-        /** With an AI key (ListingAi / DocumentAi::available). */
-        ai: function () { return state.reachable && state.ai && S.unlocked(); },
-        documents: function () { return state.reachable && state.documents && S.unlocked(); },
         domains: function () { return state.domains; },
 
         /** PageFetcher::allowed */
@@ -71,9 +67,6 @@
                     return data;
                 });
             }, function () { throw new ServerError('network'); });
-        },
-        post: function (path, body) {
-            return S.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         },
 
         /**
@@ -116,30 +109,6 @@
             }).catch(function () { return null; });
         },
 
-        /** ClaudeListingAi::extract */
-        extract: function (digest) {
-            return S.post('ai/extract', { digest: digest }).then(function (data) {
-                if (data.error === 'refusal') throw new Error(FV.__('The AI service declined the request.'));
-                if (data.error === 'too_long') throw new Error(FV.__('The page is too long to be read.'));
-                return (data.listings || []).map(normaliseListing);
-            });
-        },
-        /** ClaudeListingAi::search */
-        search: function (subject) {
-            return S.post('ai/search', { text: describe(subject) }).then(function (data) {
-                if (data.error === 'refusal') throw new Error(FV.__('The AI service declined the request.'));
-                return (data.urls || []).filter(S.allowed);
-            });
-        },
-        /** ClaudeDocumentAi::read */
-        readDocuments: function (files) {
-            return S.post('ai/documents', { files: files }).then(function (data) {
-                if (data.error === 'refusal') throw new Error(FV.__('The AI service declined the request.'));
-                if (data.error === 'incomplete') throw new Error(FV.__('The documents could not be read completely.'));
-                if (!data.data) throw new Error(FV.__('The documents could not be read.'));
-                return D.normalise(data.data);
-            });
-        },
         /** The message of a failed request, as the original puts the exception's message. */
         reason: function (err) {
             if (err instanceof ServerError) {
@@ -150,41 +119,9 @@
             return String((err && err.message) || err);
         }
     };
-    /** ClaudeListingAi::describe — the object in words, for the search request. */
-    function describe(subject) {
-        var lines = ['Find comparable sale listings for this property:'];
-        [['type', 'Type'], ['title', 'Name'], ['area', 'Total area, m²'], ['rooms', 'Rooms'], ['floor', 'Floor'], ['floors_total', 'Floors in the building'],
-            ['year_built', 'Year built'], ['condition', 'Condition'], ['region', 'Region'], ['district', 'District / city'], ['address', 'Address']].forEach(function (p) {
-            var v = subject[p[0]];
-            if (v !== null && v !== undefined && String(v).trim() !== '') lines.push('- ' + p[1] + ': ' + v);
-        });
-        lines.push('Allowed sites: ' + state.domains.join(', ') + '.');
-        return lines.join('\n');
-    }
-
     function dateOnly(value) {
         var t = Date.parse(value);
         return value && !isNaN(t) ? FV.date.format(new Date(t), 'Y-m-d') : null;
-    }
-
-    /** ClaudeListingAi::normalise */
-    function normaliseListing(item) {
-        var keys = FV.Enum.RealEstateFeature.communications();
-        var listing = L.empty(item.url || null);
-        var str = function (v) { return v !== null && v !== undefined ? String(v).trim().slice(0, 250) : null; };
-        listing.title = str(item.title);
-        listing.price = item.price !== null && item.price !== undefined ? Number(item.price) : null;
-        listing.currency = L.currency(item.currency);
-        listing.area = item.area_m2 !== null && item.area_m2 !== undefined ? Number(item.area_m2) : null;
-        ['rooms', 'floor', 'floors_total'].forEach(function (k) { listing[k] = item[k] !== null && item[k] !== undefined ? parseInt(item[k], 10) : null; });
-        listing.location = str(item.location);
-        listing.condition = str(item.condition);
-        listing.wall_material = str(item.wall_material);
-        listing.communications = Array.isArray(item.communications)
-            ? item.communications.filter(function (c, i, l) { return keys.indexOf(c) >= 0 && l.indexOf(c) === i; })
-            : null;
-        listing.listed_at = item.listed_at ? dateOnly(item.listed_at) : null;
-        return listing;
     }
 
     /* ------------------------------------------------------------------ */
@@ -231,31 +168,6 @@
             return L.merge(listing, L.fromText(text));
         },
 
-        /** Page text for AI: title, description, structured data, visible text and listing links. */
-        digest: function (html, url, limit) {
-            limit = limit || 30000;
-            var dom = L.dom(html), meta = L.meta(dom);
-            var parts = ['URL: ' + url];
-            var title = meta['og:title'] !== undefined ? meta['og:title'] : firstText(dom, 'title');
-            if (title) parts.push('Title: ' + clean(title));
-            var description = meta['og:description'] !== undefined ? meta['og:description'] : meta.description;
-            if (description) parts.push('Description: ' + clean(description));
-            var ld = L.jsonLd(dom).map(function (n) { return JSON.stringify(n); });
-            if (ld.length) parts.push('Structured data:\n' + ld.join('\n').slice(0, 6000));
-            var links = {}, count = 0, anchors = dom.querySelectorAll('a[href]');
-            for (var i = 0; i < anchors.length && count < 150; i++) {
-                var href = L.absolute(String(anchors[i].getAttribute('href')).trim(), url);
-                var label = clean(anchors[i].textContent) || '';
-                if (href && label !== '' && S.allowed(href) && !links[href] && href !== url) {
-                    links[href] = label.slice(0, 160) + ' — ' + href;
-                    count++;
-                }
-            }
-            parts.push('Page text:\n' + L.text(html, limit));
-            var list = Object.keys(links).map(function (k) { return links[k]; });
-            if (list.length) parts.push('Links on the page:\n' + list.join('\n'));
-            return parts.join('\n\n').slice(0, limit + 15000);
-        },
 
         empty: function (url) {
             return {
@@ -471,151 +383,5 @@
     function firstText(dom, selector) {
         var node = dom.querySelector(selector);
         return node ? clean(node.textContent) : null;
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* DocumentData                                                        */
-    /* ------------------------------------------------------------------ */
-
-    var PERSON = ['last_name', 'first_name', 'middle_name', 'birth_date', 'pinfl', 'passport_series', 'passport_number', 'passport_issued_by', 'passport_issued_at', 'address'];
-    var VEHICLE_TEXT = ['brand', 'model', 'color', 'plate_number', 'vin', 'engine_number', 'chassis_number', 'body_type', 'fuel_type', 'tech_passport', 'owner_name'];
-    var KINDS = ['id_card', 'passport', 'cadastral_extract', 'technical_passport', 'contract', 'photo', 'other'];
-    var MAX_SIDE = 2000, MAX_FILES = 6;
-
-    /** mb_convert_case(…, MB_CASE_TITLE) */
-    function title(s) {
-        return String(s).toLowerCase().replace(/(^|[^\p{L}\p{M}\p{N}'‘’ʻʼ])(\p{L})/gu, function (m, a, b) { return a + b.toUpperCase(); });
-    }
-
-    var D = FV.DocumentData = {
-        KINDS: KINDS, PERSON: PERSON, VEHICLE_TEXT: VEHICLE_TEXT,
-
-        /** The kind of an attached file for a kind of document the AI recognised. */
-        attachmentKind: function (kind) {
-            return { id_card: 'passport', passport: 'passport', cadastral_extract: 'cadastral', technical_passport: 'technical_passport', contract: 'contract', photo: 'photo' }[kind] || null;
-        },
-
-        /** Images and PDFs of stored files ({name, mime, blob}), ready for FV.Server.readDocuments(). */
-        files: function (list) {
-            return Promise.all(list.slice(0, MAX_FILES).map(function (f) {
-                if (!f.blob) return null;
-                if (f.mime === 'application/pdf') {
-                    if (f.blob.size > 20000000) throw new Error(FV.__('The file :name is too large to be read.', { name: f.name }));
-                    return base64(f.blob).then(function (data) { return { name: f.name, mime: 'application/pdf', data: data }; });
-                }
-                if (!/^image\//.test(f.mime)) return null;
-                return jpeg(f.blob).then(base64).then(function (data) { return { name: f.name, mime: 'image/jpeg', data: data }; });
-            })).then(function (files) { return files.filter(Boolean); });
-        },
-
-        /** The AI answer with trimmed values, valid dates and numbers only. */
-        normalise: function (data) {
-            data = data || {};
-            var text = function (v, max) { return typeof v === 'string' && v.trim() !== '' ? v.replace(/\s+/gu, ' ').trim().slice(0, max || 250) : null; };
-            var date = function (v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v)) ? v : null; };
-            var number = function (v) { return FV.isNumeric(v) && Number(v) > 0 ? Math.round(Number(v) * 100) / 100 : null; };
-            var integer = function (v) { return FV.isNumeric(v) && parseInt(v, 10) > 0 ? parseInt(v, 10) : null; };
-
-            var pd = isObj(data.person) ? data.person : {}, person = {};
-            PERSON.forEach(function (k) { person[k] = text(pd[k]); });
-            person.birth_date = date(person.birth_date);
-            person.passport_issued_at = date(person.passport_issued_at);
-            person.pinfl = person.pinfl !== null && /^\d{14}$/.test(person.pinfl.replace(/ /g, '')) ? person.pinfl.replace(/ /g, '') : null;
-            person.passport_series = person.passport_series !== null && /^[A-Z]{2}$/.test(person.passport_series.toUpperCase()) ? person.passport_series.toUpperCase() : null;
-            person.passport_number = person.passport_number !== null && /^\d{7}$/.test(person.passport_number.replace(/ /g, '')) ? person.passport_number.replace(/ /g, '') : null;
-            ['last_name', 'first_name', 'middle_name'].forEach(function (k) { person[k] = person[k] !== null ? title(person[k]) : null; });
-
-            var p = isObj(data.property) ? data.property : {};
-            var year = integer(p.year_built);
-            var property = {
-                cadastral_number: text(p.cadastral_number, 60), object_type: text(p.object_type), name: text(p.name), address: text(p.address),
-                region: text(p.region), district: text(p.district), owner_name: text(p.owner_name), share: text(p.share, 60),
-                rights_type: text(p.rights_type), registration_date: date(p.registration_date), rights_basis: text(p.rights_basis, 500), encumbrances: text(p.encumbrances, 500),
-                total_area: number(p.total_area), living_area: number(p.living_area), useful_area: number(p.useful_area), land_area: number(p.land_area), built_up_area: number(p.built_up_area),
-                floors_total: integer(p.floors_total), floor: integer(p.floor), rooms: integer(p.rooms),
-                year_built: year && year >= 1800 && year <= FV.date.clock().getFullYear() ? year : null
-            };
-
-            var documents = [];
-            (isList(data.documents) ? data.documents : []).forEach(function (d) {
-                if (isObj(d) && FV.isNumeric(d.file) && KINDS.indexOf(d.kind) >= 0) documents.push({ file: parseInt(d.file, 10), kind: d.kind });
-            });
-            return { documents: documents, person: person, property: property, vehicle: vehicle(isObj(data.vehicle) ? data.vehicle : {}, text), notes: text(data.notes, 1000) };
-        },
-
-        /** The region and district named in a document, found in the directory. */
-        place: function (region, district) {
-            var full = function (s) { return String(s || '').toLowerCase().replace(/[‘’ʻʼ'`]/gu, '').replace(/\s+/gu, ' ').trim(); };
-            // Without words such as "viloyati", "shahri", "tumani" — used when the full name does not match.
-            var short = function (s) { return full(s).replace(/(?<!\p{L})(viloyati|viloyat|shahri|shahar|tumani|tuman|oblast|область|вилояти|шаҳри|тумани|район|р-н|г\.)(?!\p{L})/gu, '').trim(); };
-            var columns = ['name_uz', 'name_oz', 'name_ru'];
-            var find = function (rows, name) {
-                if (full(name) === '') return null;
-                var first = function (test) { for (var i = 0; i < rows.length; i++) if (columns.some(function (c) { return test(rows[i][c]); })) return rows[i]; return null; };
-                return first(function (v) { return full(v) === full(name); })
-                    || first(function (v) { var k = short(v); return k !== '' && k === short(name); })
-                    || first(function (v) { var k = short(v); return k !== '' && k.length > 3 && short(name).indexOf(k) >= 0; });
-            };
-            var foundRegion = find(FV.DB.all('regions'), region);
-            var districts = FV.DB.all('districts').filter(function (d) { return !foundRegion || d.region_id === foundRegion.id; });
-            var foundDistrict = find(districts, district);
-            return { region: foundRegion || (foundDistrict ? FV.DB.find('regions', foundDistrict.region_id) : null), district: foundDistrict };
-        }
-    };
-
-    /**
-     * The vehicle's data as the vehicle form takes it: the make and model in
-     * capitals as usual, numbers without spaces, the engine in litres, the fuel
-     * as one of the kinds of the form.
-     */
-    function vehicle(v, text) {
-        var out = {};
-        VEHICLE_TEXT.forEach(function (k) { out[k] = text(v[k], 80); });
-        ['plate_number', 'vin', 'engine_number', 'chassis_number'].forEach(function (k) { out[k] = out[k] !== null ? out[k].replace(/[ -]/g, '').toUpperCase() : null; });
-        out.brand = out.brand !== null ? title(out.brand) : null;
-        var year = FV.isNumeric(v.year_made) ? parseInt(v.year_made, 10) : null;
-        out.year_made = year && year >= 1950 && year <= FV.date.clock().getFullYear() + 1 ? year : null;
-        // Printed in cubic centimetres (1485); the form takes litres (1.5).
-        var volume = FV.isNumeric(v.engine_volume) ? Number(v.engine_volume) : null;
-        volume = volume !== null && volume > 50 ? volume / 1000 : volume;
-        out.engine_volume = volume !== null && volume > 0 && volume < 20 ? FV.phpRound(volume, 1) : null;
-        var fuel = String(out.fuel_type || '').toLowerCase();
-        out.fuel_type = fuel === '' ? null
-            : (/elektr|электр/u.test(fuel) && /benzin|бензин|gibrid|гибрид|hybrid/u.test(fuel)) ? 'hybrid'
-                : /gibrid|гибрид|hybrid/u.test(fuel) ? 'hybrid'
-                    : /elektr|электр|electric/u.test(fuel) ? 'electric'
-                        : /dizel|дизел|diesel/u.test(fuel) ? 'diesel'
-                            : /metan|метан|cng/u.test(fuel) ? 'methane'
-                                : /propan|пропан|lpg|gaz|газ/u.test(fuel) ? 'propane'
-                                    : /benzin|бензин|petrol|gasoline/u.test(fuel) ? 'petrol' : null;
-        return out;
-    }
-
-    function base64(blob) {
-        return new Promise(function (resolve, reject) {
-            var r = new FileReader();
-            r.onload = function () { resolve(String(r.result).replace(/^data:[^,]*,/, '')); };
-            r.onerror = function () { reject(r.error); };
-            r.readAsDataURL(blob);
-        });
-    }
-
-    /** A photo re-encoded as JPEG no larger than MAX_SIDE (also drops any embedded data). */
-    function jpeg(blob) {
-        return new Promise(function (resolve, reject) {
-            var u = URL.createObjectURL(blob), img = new Image();
-            img.onload = function () {
-                URL.revokeObjectURL(u);
-                var w = img.naturalWidth, h = img.naturalHeight, scale = Math.min(1, MAX_SIDE / Math.max(w, h));
-                var c = document.createElement('canvas');
-                c.width = Math.round(w * scale); c.height = Math.round(h * scale);
-                var ctx = c.getContext('2d');
-                ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-                ctx.drawImage(img, 0, 0, c.width, c.height);
-                c.toBlob(function (b) { if (b) resolve(b); else reject(new Error(FV.__('An image could not be opened.'))); }, 'image/jpeg', 0.85);
-            };
-            img.onerror = function () { URL.revokeObjectURL(u); reject(new Error(FV.__('An image could not be opened.'))); };
-            img.src = u;
-        });
     }
 })();

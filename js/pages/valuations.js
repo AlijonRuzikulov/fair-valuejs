@@ -230,21 +230,13 @@
                 X.textarea({ name: 'restrictions', label: FV.__('Opinion of the appraiser on the restricting conditions'), value: item.restrictions, rows: 2 }) +
                 '</div></div>';
         },
-        /** vehicles/_portal-more (the registration certificate is read by the AI of the server part) */
+        /** vehicles/_portal-more */
         more: function (item, c) {
             if (!item.id) return '';
-            var reads = FV.Server.documents();
             var open = !has(item.brand) || FV.hasOldInput();
             return '<details class="portal-fold" id="object-data"' + (open ? ' open' : '') + '><summary>' + t('Data of the vehicle') + '</summary>' +
                 '<fieldset class="portal-fields"' + dis(c.canEdit) + '><div class="form-grid">' +
-                '<div class="span-12 ai-fill"><label class="btn btn-info' + (reads ? '' : ' is-disabled') + '">' + FV.icon('scan-search', 16) + ' <span data-busy-target>' + t('Fill in from the registration certificate') + '</span>' +
-                (reads ? '<input type="file" name="files[]" form="tech-passport-form" accept="image/*,application/pdf" capture="environment" multiple class="sr-only" data-submit-on-change data-busy-text="' + t('Reading…') + '" aria-label="' + t('Photo of the registration certificate') + '">' : '') +
-                '</label>' +
-                (reads ? '' : '<span class="ai-fill-note">' + t('Reading documents needs an AI key (ANTHROPIC_API_KEY in .env).') + '</span>') + '</div>' +
                 S.vehicles.fields(item, c) + '</div></fieldset></details>' + portalValuation(item, c);
-        },
-        forms: function (item) {
-            return '<form method="post" action="' + FV.route('admin.vehicles.tech-passport', item.id) + '" enctype="multipart/form-data" id="tech-passport-form" hidden></form>';
         }
     };
 
@@ -878,45 +870,6 @@
             });
         });
     });
-
-    /** The registration certificate is read by the AI of the server; a browser has none. */
-    FV.on('POST', 'admin.vehicles.tech-passport', function (p, input) {
-        FV.throttle('vehicles.tech-passport', 10, 1);
-        var item = O.find(M.vehicles, p.id);
-        FV.authorize('edit-valuation', item);
-        input.files = list(input.files).filter(function (f) { return f instanceof File; });
-        FV.validate(input, {
-            files: ['required', 'array', 'min:1', 'max:2'],
-            'files.*': ['file', function (k, f, fail) {
-                var ext = FV.fileExt(f);
-                if (['jpg', 'jpeg', 'png', 'webp', 'pdf'].indexOf(ext) < 0) fail(FV.validationMessage('mimes', { attribute: FV.__('File'), values: 'jpg, jpeg, png, webp, pdf' }));
-                else if (f.size / 1024 > 10240) fail(FV.validationMessage('max.file', { attribute: FV.__('File'), max: 10240 }));
-            }]
-        }, { files: FV.__('Photo of the registration certificate') });
-        var back = FV.route('admin.vehicles.show', item.id) + '#object-data';
-        if (!FV.Server.documents()) return FV.redirect(back).with('error', FV.__('Reading documents needs an AI key (ANTHROPIC_API_KEY in .env).'));
-
-        var files = input.files;
-        return FV.DocumentData.files(files.map(function (f) { return { name: f.name, mime: f.type || (FV.fileExt(f) === 'pdf' ? 'application/pdf' : 'image/jpeg'), blob: f }; }))
-            .then(FV.Server.readDocuments)
-            .then(function (read) {
-                return files.reduce(function (chain, f) {
-                    return chain.then(function () { return FV.Attachment.keep(M.vehicles.table, item, f, 'technical_passport'); });
-                }, Promise.resolve()).then(function () {
-                    var fields = {};
-                    CERTIFICATE_FIELDS.forEach(function (k) { var v = (read.vehicle || {})[k]; if (v !== null && v !== undefined && v !== '') fields[k] = v; });
-                    FV.Activity.record('documents_read', M.vehicles.table, item, { files: files.map(function (f) { return f.name; }), fields: Object.keys(fields) });
-                    if (!Object.keys(fields).length) return FV.redirect(back).with('error', FV.__('Nothing was read from the photo. Take a clearer photo of the registration certificate.'));
-                    return FV.redirect(back).withInput(fields).with('status', FV.__('The registration certificate has been read: check the data and save.'));
-                });
-            }, function (err) {
-                console.error(err);
-                return FV.redirect(back).with('error', FV.__('The documents could not be read: :reason', { reason: FV.Server.reason(err).slice(0, 200) }));
-            });
-    });
-
-    var CERTIFICATE_FIELDS = ['brand', 'model', 'year_made', 'color', 'plate_number', 'vin', 'engine_number', 'chassis_number',
-        'tech_passport', 'body_type', 'engine_volume', 'fuel_type'];
 
     FV.ValuationPages = { portal: portal, form: form, show: showPage, workflowCard: workflowCard, activityCard: activityCard, modules: S };
 })();

@@ -75,17 +75,6 @@
                 '<div class="search-box"><input class="input" type="search" name="q" value="' + e(q.q || '') + '" placeholder="' + t('Search') + '" aria-label="' + t('Search') + '">' +
                 '<button type="submit" aria-label="' + t('Search') + '">' + FV.icon('search', 16) + '</button></div></form>' +
                 '<div class="client-actions"><a class="btn btn-success" href="' + createUrl + '">' + t('Add') + '</a>';
-            if (!isLegal) {
-                // A photo of the passport is read by the AI of the server; a browser has none.
-                html += ' <details class="passport-pop"><summary class="btn btn-info">' + t('Add new (passport)') + '</summary>' +
-                    '<form method="post" action="' + FV.route('admin.clients.passport') + '" enctype="multipart/form-data" class="passport-pop-body" data-busy-form>' +
-                    '<label for="passport-files">' + t('Photo of the passport page or both sides of the ID card') + '</label>' +
-                    '<input id="passport-files" class="input" type="file" name="files[]" accept="image/*,application/pdf" capture="environment" multiple required>' +
-                    (FV.Server.documents()
-                        ? '<p class="field-hint">' + t('The data is read from the photo and the form opens filled in; check it before saving. The photo is not kept.') + '</p>' +
-                          '<button class="btn btn-info" type="submit" data-busy="' + t('Reading…') + '">' + t('Read the passport') + '</button>'
-                        : '<p class="field-hint">' + t('Reading documents needs an AI key (ANTHROPIC_API_KEY in .env).') + '</p>') + '</form></details>';
-            }
             html += '</div></div>';
 
             if (!pg.items.length) {
@@ -510,38 +499,6 @@
         FV.DB.remove('clients', c);
         return FV.redirect(FV.route('admin.clients.index', { type: c.type })).with('status', FV.__('Deleted.'));
     });
-
-    /** "Qo'shish yangi (pasport)": reading a passport needs the AI of the server. */
-    FV.on('POST', 'admin.clients.passport', function (p, input) {
-        FV.throttle('clients.passport', 10, 1);
-        var files = (Array.isArray(input.files) ? input.files : []).filter(function (f) { return f instanceof File && (f.name || f.size); });
-        FV.validate(Object.assign({}, input, { files: files }), {
-            files: ['required', 'array', 'min:1', 'max:2'],
-            'files.*': ['file', function (key, file, fail) {
-                var ext = FV.fileExt(file);
-                if (['jpg', 'jpeg', 'png', 'webp', 'pdf'].indexOf(ext) < 0) fail(FV.validationMessage('mimes', { attribute: FV.__('Photo of the passport'), values: 'jpg, jpeg, png, webp, pdf' }));
-                else if (file.size / 1024 > 10240) fail(FV.validationMessage('max.file', { attribute: FV.__('Photo of the passport'), max: 10240 }));
-            }]
-        }, { files: FV.__('Photo of the passport') });
-        if (!FV.Server.documents()) return FV.back().with('error', FV.__('Reading documents needs an AI key (ANTHROPIC_API_KEY in .env).'));
-
-        return FV.DocumentData.files(files.map(function (f) { return { name: f.name, mime: uploadMime(f), blob: f }; }))
-            .then(FV.Server.readDocuments)
-            .then(function (read) {
-                var person = {};
-                FV.DocumentData.PERSON.forEach(function (k) { if (read.person && FV.filled(read.person[k])) person[k] = read.person[k]; });
-                FV.Activity.record('passport_read', null, null, { fields: Object.keys(person) });
-                if (!Object.keys(person).length) return FV.back().with('error', FV.__('Nothing was read from the photo. Take a clearer photo of the passport page or the ID card.'));
-                return FV.redirect(FV.route('admin.clients.create', { type: 'individual' })).withInput(person)
-                    .with('status', FV.__('The passport has been read: check the data before saving.'));
-            }, function (err) {
-                console.error(err);
-                return FV.back().with('error', FV.__('The documents could not be read: :reason', { reason: FV.Server.reason(err).slice(0, 200) }));
-            });
-    });
-
-    /** The type of an uploaded photo or PDF (the browser may not know it). */
-    function uploadMime(f) { return f.type || (FV.fileExt(f) === 'pdf' ? 'application/pdf' : 'image/jpeg'); }
 
     FV.on('GET', 'admin.clients.export', function (p, q) {
         var type = typeOf(q.type);

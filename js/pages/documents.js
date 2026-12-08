@@ -416,6 +416,8 @@
             value_type: 'Bozor qiymati',
             rights: 'Mulk huquqi',
             use_period: '6 oy',
+            currency_text: "O'zbek so'mi, UZS",
+            special_assumptions: 'Mavjud emas',
             report_format: "Elektron ko'rinishda",
             deadline: 'Barcha hujjatlar taqdim etilgandan keyin 3 ish kuni',
             initial_info: 'Obyektga oid hujjatlar; mulk egasining shaxsini tasdiqlovchi hujjat.',
@@ -610,6 +612,9 @@
                 '        <tr><td>' + e(t('Baholash natijalaridan foydalanish muddati')) + '</td><td>' + e(t(dash(f.use_period))) + '</td></tr>\n' +
                 '        <tr><td>' + e(t('Baholash sanasi')) + '</td><td>' + e(date(d.valuationDate)) + '</td></tr>\n' +
                 '        <tr><td>' + e(t('Baholash maqsadiga muvofiq qiymat turi')) + '</td><td>' + e(t(dash(f.value_type))) + '</td></tr>\n' +
+                // ENSO, NSO 2 p. 18: the currency and the assumptions are part of the assignment.
+                '        <tr><td>' + e(t("Baholashda qo'llanilgan valyuta")) + '</td><td>' + e(t(dash(f.currency_text))) + '</td></tr>\n' +
+                '        <tr><td>' + e(t('Muhim va maxsus farazlar')) + '</td><td>' + e(t(dash(f.special_assumptions))) + '</td></tr>\n' +
                 '        <tr><td>' + e(t('Cheklovchi shartlar')) + '</td><td>' + e(t(dash(f.limiting_conditions))) + '</td></tr>\n' +
                 '        <tr><td>' + e(t("Buyurtmachi taqdim etishi lozim bo'lgan boshlang'ich axborot")) + '</td><td>' + e(t(dash(f.initial_info))) + '</td></tr>\n' +
                 '        <tr><td>' + e(t('Baholash ishlarini bajarish muddati')) + '</td><td>' + e(t(dash(f.deadline))) + '</td></tr>\n' +
