@@ -193,6 +193,7 @@
         var copy = localCopy(), tables = {};
         TABLES.forEach(function (t) { tables[t] = (copy.tables && copy.tables[t]) || []; });
         return call('POST', 'data/import', { tables: tables, seq: copy.seq || {} }).then(function () {
+            try { localStorage.setItem('fairvalue-files-to-send', '1'); } catch (e) { /* storage */ }
             // Kept under another name until someone removes it (System page): nothing is lost.
             try {
                 var raw = localStorage.getItem(KEY);
@@ -217,7 +218,7 @@
                 if (snap.empty && me.role === 'admin' && !me.organization_id) return importLocal().then(function () { return call('GET', 'data'); });
                 return snap;
             }) : call('GET', 'data/public').then(function (p) { return { tables: { settings: p.settings || [] }, rev: 0, anonymous: true }; });
-            return ask.then(function (snap) { loaded = snap; }, function (err) {
+            return ask.then(function (snap) { loaded = snap; if (!snap.anonymous) setTimeout(sendOldFiles, 1500); }, function (err) {
                 console.error(err);
                 loaded = { tables: {}, rev: 0, anonymous: true };
             });
@@ -231,7 +232,7 @@
             return call('GET', 'data').then(function (snap) {
                 if (snap.empty && me.role === 'admin' && !me.organization_id) return importLocal().then(function () { return call('GET', 'data'); });
                 return snap;
-            }).then(function (snap) { loaded = snap; install(snap); });
+            }).then(function (snap) { loaded = snap; install(snap); setTimeout(sendOldFiles, 1500); });
         },
 
         /** Signed out: nothing of the data stays in the page. */
@@ -278,6 +279,98 @@
     DB.size = (function (size) {
         return function () { return on ? JSON.stringify(DB.data || {}).length * 2 : size(); };
     })(DB.size);
+
+    /* ------------------------------------------------------------------ */
+    /* FV.Files on the server: the files are uploaded and fetched there     */
+    /* ------------------------------------------------------------------ */
+
+    var Files = FV.Files, local = { put: Files.put, get: Files.get, remove: Files.remove };
+    var fileUrl = function (key) { return 'api/files?key=' + encodeURIComponent(key); };
+
+    Files.put = function (key, blob) {
+        if (!on) return local.put(key, blob);
+        // The row of the file goes first: the server lets a file in only for a row it has.
+        return flush().then(function () {
+            return fetch(fileUrl(key), {
+                method: 'PUT', credentials: 'same-origin', cache: 'no-store', body: blob,
+                headers: { 'X-FV-Request': '1', 'Content-Type': (blob && blob.type) || 'application/octet-stream' }
+            });
+        }).then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (data) {
+                if (!r.ok) throw problem(r.status, FV.__(data.message || 'Server Error'));
+                if (Files.urls[key]) { URL.revokeObjectURL(Files.urls[key]); delete Files.urls[key]; }
+                return data;
+            });
+        });
+    };
+    Files.get = function (key) {
+        if (!on) return local.get(key);
+        return fetch(fileUrl(key), { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+            if (!r.ok) return null;
+            var type = r.headers.get('X-FV-Mime') || r.headers.get('Content-Type') || '';
+            return r.arrayBuffer().then(function (buf) { return new Blob([buf], { type: type }); });
+        }, function () { return null; });
+    };
+    Files.remove = function (key) {
+        if (!on) return local.remove(key);
+        if (Files.urls[key]) { URL.revokeObjectURL(Files.urls[key]); delete Files.urls[key]; }
+        // Removed with its row already (the server removes the file then): nothing more to do.
+        return flush().catch(function () {}).then(function () {
+            return fetch(fileUrl(key), { method: 'DELETE', credentials: 'same-origin', headers: { 'X-FV-Request': '1' } });
+        }).then(function () {}, function () {});
+    };
+
+    /**
+     * The files of this browser from before the server (IndexedDB), sent once
+     * after its data was moved: each one is removed here only when the server
+     * has the same bytes. Only in the browser whose data went to the server
+     * (another browser's old files could carry the same numbers).
+     */
+    var SEND = 'fairvalue-files-to-send';
+    function sha256(blob) {
+        return blob.arrayBuffer().then(function (buf) { return crypto.subtle.digest('SHA-256', buf); }).then(function (h) {
+            return Array.from(new Uint8Array(h)).map(function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        });
+    }
+    function sendOldFiles() {
+        try { if (localStorage.getItem(SEND) !== '1') return Promise.resolve(); } catch (e) { return Promise.resolve(); }
+        if (!window.indexedDB || !window.crypto || !crypto.subtle) return Promise.resolve();
+        return new Promise(function (resolve) {
+            var req = indexedDB.open('fairvalue-files', 1);
+            req.onupgradeneeded = function () { req.result.createObjectStore('files'); };
+            req.onerror = function () { resolve(null); };
+            req.onsuccess = function () { resolve(req.result); };
+        }).then(function (idb) {
+            if (!idb) return;
+            var keys = function () {
+                return new Promise(function (res) { var r = idb.transaction('files').objectStore('files').getAllKeys(); r.onsuccess = function () { res(r.result || []); }; r.onerror = function () { res([]); }; });
+            };
+            var one = function (key) {
+                return new Promise(function (res) { var r = idb.transaction('files').objectStore('files').get(key); r.onsuccess = function () { res(r.result || null); }; r.onerror = function () { res(null); }; });
+            };
+            var drop = function (key) {
+                return new Promise(function (res) { var tx = idb.transaction('files', 'readwrite'); tx.objectStore('files').delete(key); tx.oncomplete = res; tx.onerror = res; });
+            };
+            return keys().then(function (list) {
+                var left = 0;
+                return list.reduce(function (chain, key) {
+                    return chain.then(function () {
+                        return one(key).then(function (blob) {
+                            if (!blob) return drop(key);
+                            return Promise.all([Files.put(String(key), blob), sha256(blob)]).then(function (both) {
+                                if (both[0] && both[0].sha256 === both[1]) return drop(key);
+                                left++;
+                            }, function (err) { left++; console.warn('file not sent', key, err && err.message); });
+                        });
+                    });
+                }, Promise.resolve()).then(function () {
+                    if (!left) try { localStorage.removeItem(SEND); } catch (e) { /* */ }
+                    if (list.length) console.info('Files sent to the server: ' + (list.length - left) + ' of ' + list.length);
+                });
+            });
+        }).catch(function (err) { console.warn(err); });
+    }
+    S.sendOldFiles = sendOldFiles;
 
     setInterval(pull, 20000);
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pull(); });

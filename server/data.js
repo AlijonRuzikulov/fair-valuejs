@@ -344,6 +344,7 @@ export function commit(u, ops, ctx) {
         revision = revBefore;
         throw err;
     }
+    for (const w of written) if (!w.row) for (const fn of onRemoved) { try { fn(w.t, w.pk); } catch (e) { console.error(e); } }
     return { rev: revision, rows: written };
 }
 
@@ -383,3 +384,36 @@ export function importAll(u, tables, seqIn) {
 export function publicSettings() {
     return ['name', 'phone', 'admin_theme', 'admin_color'].map((k) => find('settings', k)).filter(Boolean);
 }
+
+/* ------------------------------------------------------------------ */
+/* Files: who may open, upload or remove a file (server/files.js)      */
+/* ------------------------------------------------------------------ */
+
+/** The row a file belongs to: "attachment-12", "analog-photo-7", "company/<uuid>.jpg" (the company's documents). */
+export function fileOwner(key) {
+    let m = /^attachment-(\d+)$/.exec(key);
+    if (m) return { t: 'attachments', row: find('attachments', m[1]) };
+    m = /^analog-photo-(\d+)$/.exec(key);
+    if (m) return { t: 'analogs', row: find('analogs', m[1]) };
+    if (/^company\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(key)) return { t: 'settings', row: null, company: true };
+    return null;
+}
+
+export function mayReadFile(u, key) {
+    const o = fileOwner(key);
+    if (!o) return false;
+    if (o.company) return true; // in the reports of everyone
+    return !!o.row && visible(u, o.t, o.row);
+}
+
+/** Uploading or removing: as changing the row the file belongs to. Throws when not allowed. */
+export function checkFileWrite(u, key) {
+    const o = fileOwner(key);
+    if (!o) deny();
+    if (o.company) { if (accessEnded(u) || !isMainAdmin(u)) deny(); return; }
+    if (!o.row) throw new Problem('This row no longer exists. Open the page again.', 409);
+    check(u, o.t, o.row, o.row, { steps: [] });
+}
+
+/** Told when rows go: their files go too. */
+export const onRemoved = [];

@@ -34,7 +34,13 @@ Server bo‘lsa sayt buni o‘zi aniqlaydi va kirish server orqali ishlaydi:
 - birinchi bosh administrator kirganda shu brauzerdagi eski ma’lumot bir marta serverga ko‘chiriladi
   (eski nusxa brauzerda `fairvalue-db-v3-sent-to-server` nomi bilan qoladi).
 
-Fayllar (hujjatlar, rasmlar) hali brauzerda — ular keyingi bosqichda serverga o‘tadi.
+- **fayllar ham serverda** (obyekt hujjatlari, analog rasmlari, kompaniya hujjatlari):
+  `server/data/files/` papkasida; faylni faqat uning yozuvini ko‘ra oladigan xodim ochadi;
+  rasm va PDF dan boshqa fayllar faqat yuklab olinadi (sahifada ishga tushmaydi);
+  yozuv o‘chirilsa fayl ham o‘chadi; eski brauzer fayllari bir marta serverga o‘tkaziladi va
+  server aynan shu baytlarni olganini tasdiqlagandan keyingina brauzerdan o‘chiriladi.
+
+Zaxira nusxa uchun `server/data/` papkasini (baza va fayllar) to‘liq nusxalang.
 
 Birinchi ishga tushirishda administrator yaratiladi va uning tasodifiy paroli **bir marta** konsolga chiqadi
 (yoki `FV_ADMIN_PASSWORD` bilan bering). Baza: `server/data/fairvalue.db` (gitga ham, saytga ham chiqmaydi).

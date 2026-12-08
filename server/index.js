@@ -26,6 +26,7 @@ import { db, now, DB_FILE } from './db.js';
 import { COOKIE, sessionUser, hashPassword, randomPassword, logEvent } from './auth.js';
 import { routes, HttpError } from './api.js';
 import worker from '../worker/index.js';
+import { saveFile, readStored, removeFile, MAX_FILE } from './files.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 8080);
@@ -130,7 +131,7 @@ function readBody(req, limit = MAX_BODY) {
             if (size > limit) { reject(new HttpError(413, 'Payload Too Large')); req.destroy(); return; }
             chunks.push(c);
         });
-        req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        req.on('end', () => resolve(Buffer.concat(chunks)));
         req.on('error', reject);
     });
 }
@@ -184,12 +185,33 @@ async function api(req, res, url) {
         return res.end(body);
     }
 
+    // The files: the bytes themselves, not JSON.
+    if (url.pathname === '/api/files') {
+        if (!current) return json(res, 401, { message: 'Unauthenticated.' });
+        const u = current.user, key = String(url.searchParams.get('key') || '').slice(0, 200);
+        if (u.must_change_password) return json(res, 403, { message: 'Set a password of your own before you start working.' });
+        try {
+            if (req.method === 'GET') {
+                const out = await readStored(u, key);
+                if (out.status !== 200) return json(res, 404, { message: 'Not Found' });
+                res.writeHead(200, out.headers);
+                return res.end(out.body);
+            }
+            if (req.method === 'PUT') return json(res, 200, await saveFile(u, key, req.headers['content-type'], await readBody(req, MAX_FILE)));
+            if (req.method === 'DELETE') { await removeFile(u, key); return json(res, 200, { ok: true }); }
+            return json(res, 405, { message: 'Method Not Allowed' });
+        } catch (err) {
+            if (err.status) return json(res, err.status, { message: err.message });
+            throw err;
+        }
+    }
+
     const route = match(req.method, url.pathname);
     if (!route) return json(res, 404, { message: 'Not Found' });
 
     let body = {};
     if (write) {
-        const raw = await readBody(req, url.pathname === '/api/data/import' ? 40 * 1024 * 1024 : url.pathname === '/api/data/commit' ? 8 * 1024 * 1024 : MAX_BODY);
+        const raw = (await readBody(req, url.pathname === '/api/data/import' ? 40 * 1024 * 1024 : url.pathname === '/api/data/commit' ? 8 * 1024 * 1024 : MAX_BODY)).toString('utf8');
         if (raw) {
             if (!/^application\/json\b/.test(String(req.headers['content-type'] || ''))) return json(res, 415, { message: 'Unsupported Media Type' });
             try { body = JSON.parse(raw); } catch { return json(res, 400, { message: 'Bad Request' }); }
