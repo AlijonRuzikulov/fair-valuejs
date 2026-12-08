@@ -1,0 +1,10 @@
+{
+  "name": "fair-value",
+  "private": true,
+  "type": "module",
+  "description": "Fair Value: the site and its server (Node.js 22.13+, no packages).",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js"
+  }
+}

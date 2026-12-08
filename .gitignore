@@ -4,3 +4,4 @@ Thumbs.db
 .wrangler/
 node_modules/
 .dev.vars
+server/data/

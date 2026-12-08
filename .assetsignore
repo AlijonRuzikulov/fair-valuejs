@@ -8,3 +8,5 @@ wrangler.jsonc
 .gitignore
 README.md
 .dev.vars
+server
+package.json

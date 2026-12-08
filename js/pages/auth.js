@@ -12,6 +12,8 @@
 
     /** The first administrator's login, shown while its password is the initial one (DEMO_MODE). */
     function hint() {
+        // On the server the first password is random and printed there: nothing to show.
+        if (FV.Account.enabled()) return null;
         var admin = FV.DB.all('users').filter(function (u) { return u.email === ADMIN_EMAIL && u.is_active !== false; })[0];
         return admin && usesInitialPassword(admin) ? { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } : null;
     }
@@ -67,6 +69,18 @@
         input.email = String(input.email || '').trim().toLowerCase();
         FV._input = { email: input.email };
         FV.validate(input, { email: 'required|email', password: 'required|string' });
+        // On the server: the password, the limit on guessing and the log are the server's.
+        if (FV.Account.enabled()) {
+            return FV.Account.login(input.email, String(input.password)).then(function (u) {
+                FV.Activity.record('login', 'users', u, null, u.name, u);
+                if (FV.Account.mustChangePassword()) {
+                    return FV.redirect(FV.route('admin.profile.edit')).with('error', FV.__('Set a password of your own before you start working.'));
+                }
+                var intended = FV.Session.get('url_intended');
+                FV.Session.forget('url_intended');
+                return FV.redirect(intended ? '#' + intended : FV.route('admin.dashboard'));
+            });
+        }
         var remember = FV.bool(input.remember);
         var u = FV.Auth.attempt(input.email, String(input.password), remember);
         if (!u) {
@@ -88,6 +102,7 @@
         var u = FV.Auth.user();
         if (u) FV.Activity.record('logout', 'users', u, null, null, u);
         FV.Auth.logout();
+        if (FV.Account.enabled()) return FV.Account.logout().then(function () { return FV.redirect(FV.route('login')); });
         return FV.redirect(FV.route('login'));
     }, { readonlyOk: true });
 

@@ -9,6 +9,31 @@ Server, ma’lumotlar bazasi va yig‘ish (build) bosqichi kerak emas — hamma 
 - istalgan statik serverda: `python -m http.server 8000` → <http://localhost:8000>, **yoki**
 - GitHub Pages: *Settings → Pages → Branch: main / root*.
 
+## O‘z serverida ishlatish (himoyalangan kirish)
+
+O‘zbekistondagi serverda (VPS) sayt va uning serveri bitta Node.js jarayonida ishlaydi — tashqi paketlar kerak emas:
+
+```
+node --version        # 22.13 yoki yangiroq
+npm start             # http://127.0.0.1:8080
+```
+
+Server bo‘lsa sayt buni o‘zi aniqlaydi va kirish server orqali ishlaydi:
+
+- parollar serverda `scrypt` bilan (har biriga alohida tuz) saqlanadi, brauzerda parol saqlanmaydi;
+- seans — JavaScript o‘qiy olmaydigan `HttpOnly; SameSite=Strict` cookie; 2 soat harakatsizlikdan
+  yoki 12 soatdan keyin tugaydi; parol almashtirilsa yoki xodim o‘chirilsa boshqa seanslar yopiladi;
+- parolni taxmin qilish cheklangan (bir hisob + bir manzildan 15 daqiqada 5 ta xato);
+- kirishlar, xatolar, parol o‘zgarishlari serverdagi `auth_events` jadvaliga yoziladi;
+- xodimlar serverda; administrator bergan parol birinchi kirishda almashtiriladi.
+
+Birinchi ishga tushirishda administrator yaratiladi va uning tasodifiy paroli **bir marta** konsolga chiqadi
+(yoki `FV_ADMIN_PASSWORD` bilan bering). Baza: `server/data/fairvalue.db` (gitga ham, saytga ham chiqmaydi).
+Boshqa sozlamalar `server/index.js` boshida yozilgan. Ishlab chiqarishda nginx orqasida HTTPS bilan
+va `FV_TRUST_PROXY=1` bilan ishga tushiring.
+
+Server bo‘lmasa (Cloudflare yoki faylni ochish) sayt avvalgidek, faqat brauzerning o‘zida ishlaydi.
+
 ## Kirish uchun sinov foydalanuvchilari
 
 | Login        | Parol       | Rol           |

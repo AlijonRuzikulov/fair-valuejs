@@ -193,11 +193,27 @@
                 if ((value === null || value === undefined || value === '') && emailChanged) fail(FV.validationMessage('required', { attribute: FV.attributeName(key) }));
             }, function (key, value, fail) {
                 if (value === null || value === undefined || value === '') return;
+                if (FV.Account.enabled()) return; // the server checks it
                 if (!FV.Auth.checkPassword(String(value), user.password)) fail(FV.validationMessage('current_password', { attribute: FV.attributeName(key) }));
             }],
             password: ['nullable', 'confirmed', FV.passwordRule]
         });
 
+        // On the server: the password is checked and changed there; other sessions of the person end.
+        if (FV.Account.enabled()) {
+            var before0 = { name: user.name, email: user.email, phone: user.phone };
+            return FV.Account.request('PUT', 'auth/profile', {
+                name: data.name, email: data.email, phone: data.phone === undefined ? null : data.phone,
+                current_password: input.current_password || null, password: input.password || null, password_confirmation: input.password_confirmation || null
+            }).then(function (res) {
+                FV.Account.update(res.user);
+                var fresh = FV.DB.find('users', user.id), changes = {};
+                ['name', 'email', 'phone'].forEach(function (k) { if (!same(before0[k], fresh[k])) changes[k] = { old: before0[k] === undefined ? null : before0[k], 'new': fresh[k] }; });
+                if (Object.keys(changes).length) FV.Activity.record('updated', 'users', fresh, changes, fresh.name);
+                if (input.password) FV.Activity.record('password_changed', 'users', fresh, null, fresh.name);
+                return FV.back().with('status', __('Profile updated.'));
+            });
+        }
         delete data.current_password;
         var password = data.password;
         delete data.password;

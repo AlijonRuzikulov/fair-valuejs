@@ -121,7 +121,8 @@
         if (data.password === null || data.password === undefined || data.password === '') delete data.password;
         // The casts: dates as the database keeps them, the password hashed.
         ['access_until', 'certificate_date'].forEach(function (k) { if (data[k]) data[k] = FV.date.day(data[k]) + ' 00:00:00'; });
-        if (data.password) data.password = FV.hashPassword(data.password);
+        // On the server the password goes as typed (over HTTPS) and is hashed there.
+        if (data.password && !FV.Account.enabled()) data.password = FV.hashPassword(data.password);
         return data;
     }
 
@@ -146,6 +147,14 @@
     FV.on('POST', 'admin.users.store', function (p, input) {
         FV.authorize('admin');
         var data = userValidated(input, null);
+        if (FV.Account.enabled()) {
+            return FV.Account.request('POST', 'users', Object.assign({}, data, { password_confirmation: data.password })).then(function (res) {
+                FV.Account.mirror([res.user]);
+                var row = DB.find('users', res.user.id);
+                FV.Activity.record('created', 'users', row, logged(Object.assign({}, data, { password: true })), row.name);
+                return FV.redirect(FV.route('admin.users.index')).with('status', __('Employee added.'));
+            });
+        }
         var u = DB.insert('users', data);
         FV.Activity.record('created', 'users', u, logged(data), u.name);
         return FV.redirect(FV.route('admin.users.index')).with('status', __('Employee added.'));
@@ -161,6 +170,19 @@
             data.is_active = true;
             data.access_until = null;
             data.organization_id = null;
+        }
+        if (FV.Account.enabled()) {
+            var before = {};
+            DB.orderedKeys('users', u).forEach(function (k) { before[k] = u[k]; });
+            return FV.Account.request('PUT', 'users/' + u.id, Object.assign({}, data, data.password ? { password_confirmation: data.password } : {})).then(function (res) {
+                FV.Account.mirror([res.user]);
+                if (me && me.id === u.id) FV.Account.update(Object.assign({}, res.user, { must_change_password: FV.Account.mustChangePassword() && !data.password }));
+                var now = {};
+                Object.keys(before).forEach(function (k) { if (LOGGED_KEYS.indexOf(k) >= 0 && k !== 'password' && JSON.stringify(before[k] === undefined ? null : before[k]) !== JSON.stringify(u[k] === undefined ? null : u[k])) now[k] = u[k]; });
+                if (data.password) now.password = true;
+                if (Object.keys(now).length) FV.Activity.record('updated', 'users', u, logged(now), u.name);
+                return FV.redirect(FV.route('admin.users.index')).with('status', __('Changes saved.'));
+            });
         }
         // A new password is hashed with a new salt: it always counts as a change.
         if (data.password) data.updated_at = FV.date.now();
@@ -178,6 +200,13 @@
         var u = findUser(p.user), me = FV.Auth.user();
         if (me && me.id === u.id) return FV.back().with('error', __('You cannot delete your own account.'));
         // Keep the history: employees are deactivated, not deleted.
+        if (FV.Account.enabled()) {
+            return FV.Account.request('DELETE', 'users/' + u.id).then(function (res) {
+                FV.Account.mirror([res.user]);
+                FV.Activity.record('updated', 'users', u, { is_active: false }, u.name);
+                return FV.redirect(FV.route('admin.users.index')).with('status', __('The employee has been deactivated.'));
+            });
+        }
         DB.update('users', u, { is_active: false });
         FV.Activity.record('updated', 'users', u, { is_active: false }, u.name);
         return FV.redirect(FV.route('admin.users.index')).with('status', __('The employee has been deactivated.'));

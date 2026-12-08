@@ -48,6 +48,11 @@
         attempt: function (email, password, remember) {
             var u = FV.DB.all('users').filter(function (x) { return String(x.email).toLowerCase() === email; })[0];
             if (!u || u.is_active === false || !FV.Auth.checkPassword(password, u.password)) return false;
+            return FV.Auth.signIn(u, remember);
+        },
+        /** The person signed in (the password already checked: here, or by the server). */
+        signIn: function (u, remember) {
+            if (!u) return false;
             // session()->regenerate(): a new id for the signed-in session.
             session = { user_id: u.id, remember: !!remember, sid: newSessionId(), pw: u.password };
             writeSession();
@@ -708,6 +713,11 @@
             return;
         }
         if (r.opts.guest && FV.Auth.check()) { FV.go(FV.route('admin.dashboard'), true); return; }
+        // A password given by the administrator (or the first one) is changed before anything else.
+        if (r.opts.auth !== false && FV.Account && FV.Account.mustChangePassword() && !/^admin\.profile\./.test(r.name)) {
+            FV.go(FV.route('admin.profile.edit'), true);
+            return;
+        }
         // EnsureAccessAllowsChanges: once the access has ended a form (create / edit) does not open:
         // back where the person was, with the message (not to the form itself again).
         if (r.opts.auth !== false && r.opts.readonlyOk !== true && /\.(create|edit)$/.test(r.name) && !FV.Access.allowsChanges()) {
@@ -885,6 +895,10 @@
         var m = match(method, path);
         if (!m) { showError(404); return; }
         if (m.route.opts.auth !== false && !FV.Auth.check()) { FV.go(FV.route('login')); return; }
+        if (m.route.opts.auth !== false && FV.Account && FV.Account.mustChangePassword() && !/^admin\.profile\./.test(m.route.name) && path !== '/logout') {
+            FV.go(FV.route('admin.profile.edit'), true);
+            return;
+        }
         if (m.route.opts.auth !== false && m.route.opts.readonlyOk !== true && !FV.Access.allowsChanges() && path !== '/logout') {
             flashNext.error = FV.Access.lockedMessage();
             FV.go(lastPageHash() || '#/', true);
