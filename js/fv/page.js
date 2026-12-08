@@ -1059,6 +1059,9 @@ FV.initPage = function () {
       var fold = summary.parentElement;
       if (fold.open) return; // being closed
       e.preventDefault();
+      // The documents of an object not saved yet: the object is saved first, the page comes back with them open.
+      var saveFirst = fold.hasAttribute('data-save-first') && $('[data-save-first-button]', fold);
+      if (saveFirst && saveFirst.form) { saveFirst.form.requestSubmit(saveFirst); return; }
       // Closing a long fold above this one would leave the page scrolled far below:
       // the clicked heading stays where it was on the screen.
       var before = summary.getBoundingClientRect().top;
@@ -1083,6 +1086,21 @@ FV.initPage = function () {
   }
   FVG.winOn('hashchange', unfold);
   if (FVG.fragment()) unfold();
+
+  // E-IMZO on this computer: the warning turns into "connected".
+  $$('[data-eimzo-status]').forEach(function (box) { if (FVG.EImzo) FVG.EImzo.status(box); });
+
+  // "Detached building": it has a number of storeys, but no storey of its own.
+  $$('[data-detached]').forEach(function (box) {
+    var floor = $('[data-floor-field]', box.form || document);
+    if (!floor) return;
+    var sync = function () {
+      floor.hidden = box.checked;
+      $$('select, input', floor).forEach(function (el) { el.disabled = box.checked; });
+    };
+    box.addEventListener('change', sync);
+    sync();
+  });
 
   // "Other than the market value": the type is chosen from the list.
   $$('[data-value-kind]').forEach(function (box) {

@@ -12,6 +12,7 @@
         'stat_years', 'stat_reports', 'stat_clients', 'stat_banks', 'labor_rate',
         'legal_name_ru', 'oked', 'membership', 'report_city', 'report_script',
         'insurance_policy', 'chief_accountant', 'vat_rate', 'contract_number_format', 'report_number_format', 'require_approval',
+        'eimzo_signing', 'eimzo_api_keys',
         'admin_theme', 'admin_color', 'public_site'];
 
     /** PublicSite::enabled() */
@@ -97,6 +98,10 @@
             '<p class="field-hint span-6" style="align-self: center">' + t('{n} — sequence number, {nnnn} — with zeros (0001), {yy} — year (26), {yyyy} — year (2026). For example 20/{n}-{yy} gives 20/551-26. Numbering continues from the largest number of the same format.') + '</p>' +
             X.select({ name: 'require_approval', label: __('Completion of reports'), options: [['0', __('The appraiser completes the report')], ['1', __('The director approves the report')]], value: v.require_approval || '0', span: '6',
                 hint: __('With approval, the appraiser submits the report and only an administrator (the director) completes it.') }) +
+            X.select({ name: 'eimzo_signing', label: __('Electronic digital signature (E-IMZO)'), options: [['0', __('Off: the steps are confirmed with a button')], ['1', __('On: every approval step is signed with E-IMZO')]], value: v.eimzo_signing || '0', span: '6',
+                hint: __('The report of the appraiser, the invoice and the report of the director and the act of the customer are signed with the key of the person. E-IMZO must be installed on the computer.') }) +
+            X.textarea({ name: 'eimzo_api_keys', label: __('E-IMZO API keys of the site'), value: v.eimzo_api_keys, rows: 2, span: '6',
+                hint: __('One line for each address: the domain, a space and its key (given by the centre of E-IMZO for the address of this site). Not needed on localhost.') }) +
             X.select({ name: 'report_script', label: __('Alphabet of reports'), options: [['latn', 'O‘zbekcha (lotin)'], ['cyrl', 'Ўзбекча (кирилл)']], value: v.report_script, span: '6',
                 hint: __('Used for new reports; each report can still be switched.') }) +
             X.select({ name: 'admin_theme', label: __('Look of the admin panel'), options: [['classic', __('Studio')], ['modern', __('Modern')]], value: v.admin_theme || 'classic', span: '3',
@@ -216,6 +221,8 @@
             chief_accountant: ['nullable', 'string', 'max:120'],
             vat_rate: ['nullable', 'numeric', 'min:0', 'max:50'],
             require_approval: ['nullable', 'in:0,1'],
+            eimzo_signing: ['nullable', 'in:0,1'],
+            eimzo_api_keys: ['nullable', 'string', 'max:2000'],
             admin_theme: ['nullable', 'in:classic,modern'],
             admin_color: ['nullable', 'in:azure,orange'],
             public_site: ['nullable', 'in:0,1'],

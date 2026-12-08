@@ -539,10 +539,25 @@
         FV.authorize(rules[0]);
         if (!rules[1]) return FV.back().with('error', FV.__('This step is not possible in the present state of the valuation.'));
         if (action === 'submitted' && (item.market_value === null || item.market_value === undefined)) return FV.back().with('error', FV.__('Enter the market value before submitting the report for approval.'));
-        FV.DB.insert('valuation_steps', { stepable_type: mod.alias, stepable_id: item.id, action: action, user_id: FV.Auth.id(), comment: data.comment || null });
+        // E-IMZO: the four approval steps carry the electronic digital signature of the person.
+        var signed = {};
+        if (FV.EImzo && FV.EImzo.needs(action)) {
+            var doc = String(input.signed_document || ''), expected = FV.EImzo.document(mod.table, item, action);
+            if (!input.signature || doc.indexOf(expected + '\n') !== 0 || !FV.EImzo.holds(input.signature, doc)) {
+                return FV.back().with('error', FV.__('This step is signed with E-IMZO: sign it with your key.'));
+            }
+            signed = {
+                signature: String(input.signature), signed_document: doc,
+                signer_name: String(input.signer_name || '').slice(0, 255), signer_pinfl: String(input.signer_pinfl || '').slice(0, 14),
+                signer_tin: String(input.signer_tin || '').slice(0, 9), signer_serial: String(input.signer_serial || '').slice(0, 64),
+                signer_valid_to: String(input.signer_valid_to || '').slice(0, 40) || null
+            };
+        }
+        FV.DB.insert('valuation_steps', Object.assign({ stepable_type: mod.alias, stepable_id: item.id, action: action, user_id: FV.Auth.id(), comment: data.comment || null }, signed));
         if (rules[2]) FV.DB.update(mod.table, item, { status: rules[2] });
         var props = { action: FV.stepLabel(action) };
         if (data.comment) props.comment = data.comment;
+        if (signed.signature) props.signature = signed.signer_name + (signed.signer_serial ? ' (' + signed.signer_serial + ')' : '');
         FV.Activity.record('workflow', mod.table, item, props);
         return FV.back().with('status', FV.stepLabel(action) + '.');
     };
@@ -748,8 +763,9 @@
         ];
         return '<ul class="sign-rows">' + rows.map(function (r) {
             var done = r[1];
-            var title = done && done !== true ? ' title="' + e(F.datetime(done.created_at)) + ' · ' + e((FV.DB.find('users', done.user_id) || {}).name || '') + '"' : '';
-            return '<li>' + e(r[0]) + ' ' + (done ? '<span class="badge badge-info"' + title + '>' + t('Confirmed') + '</span>' : '<span class="badge badge-warning">' + t('Not confirmed') + '</span>') + '</li>';
+            var title = done && done !== true ? ' title="' + e(F.datetime(done.created_at)) + ' · ' + e(done.signer_name || (FV.DB.find('users', done.user_id) || {}).name || '') + '"' : '';
+            var ecp = done && done !== true && done.signature ? ' <span class="badge badge-success" title="' + e(FV.__('Signed with E-IMZO') + ': ' + done.signer_name) + '">' + t('EDS') + '</span>' : '';
+            return '<li>' + e(r[0]) + ' ' + (done ? '<span class="badge badge-info"' + title + '>' + t('Confirmed') + '</span>' + ecp : '<span class="badge badge-warning">' + t('Not confirmed') + '</span>') + '</li>';
         }).join('') + '</ul>';
     }
 
@@ -767,6 +783,7 @@
             (steps.length ? steps.map(function (s, i) {
                 var u = s.user_id ? FV.DB.find('users', s.user_id) : null;
                 return '<tr><td>' + (i + 1) + '</td><td class="nowrap">' + e(F.datetime(s.created_at)) + '</td><td>' + e(u ? u.name : '—') + '</td><td>' + e(FV.stepLabel(s.action)) +
+                    (s.signature ? '<span class="cell-sub eimzo-signed">' + FV.icon('badge-check', 12) + ' ' + t('EDS') + ': ' + e(s.signer_name) + (s.signer_serial ? ' · № ' + e(s.signer_serial) : '') + '</span>' : '') +
                     (s.comment ? '<span class="cell-sub">' + e(s.comment) + '</span>' : '') + '</td></tr>';
             }).join('') : '<tr><td colspan="4" class="muted">' + t('No approval steps yet.') + '</td></tr>') +
             '</tbody></table></div></div></section></div>';

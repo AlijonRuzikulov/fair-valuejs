@@ -1696,3 +1696,21 @@ input.input-select[list]::-webkit-calendar-picker-indicator { opacity: 0; cursor
 .analog-grid .g-comms .comm-chip { margin: 0 4px 4px 0; }
 .recon-table .recon-score, .theme-classic .recon-box .recon-score { width: 64px; height: 30px; padding: 0 6px; text-align: center; }
 .recon-table .recon-missing { color: #b45309; font-weight: 600; }
+
+/* E-IMZO: signing an approval step */
+.eimzo-dialog { border: 0; border-radius: 16px; padding: 0; width: min(560px, calc(100vw - 32px)); box-shadow: 0 24px 60px rgba(15, 12, 40, .35); }
+.eimzo-dialog::backdrop { background: rgba(15, 12, 40, .45); }
+.eimzo-box { display: grid; gap: 12px; padding: 20px; }
+.eimzo-box h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; }
+.eimzo-doc { margin: 0; padding: 10px 12px; max-height: 160px; overflow: auto; white-space: pre-wrap; font: 12px/1.5 ui-monospace, Consolas, monospace; background: #f6f6fb; border: 1px solid var(--line, #e2e1eb); border-radius: 10px; }
+.eimzo-state { margin: 0; color: var(--muted, #6b7280); }
+.eimzo-state.is-error { color: #b42318; font-weight: 600; }
+.eimzo-keys { display: grid; gap: 8px; max-height: 260px; overflow: auto; }
+.eimzo-key { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line, #e2e1eb); border-radius: 10px; cursor: pointer; }
+.eimzo-key:has(input:checked) { border-color: var(--accent, #5b45e0); box-shadow: 0 0 0 2px rgba(91, 69, 224, .18); }
+.eimzo-key span { display: grid; gap: 2px; }
+.eimzo-key small { color: var(--muted, #6b7280); }
+.eimzo-key.is-expired { opacity: .55; cursor: not-allowed; }
+.eimzo-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.eimzo-signed { color: #067647; }
+.portal-notice[data-eimzo-status].is-ok, .theme-classic .portal-card-end .portal-notice[data-eimzo-status].is-ok { background: #ecfdf3; border-color: #abefc6; color: #067647; }

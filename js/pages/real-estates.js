@@ -327,9 +327,11 @@
             FV.errorP('total_area') + '</div>' +
             X.select({ name: 'wall_material', label: FV.__('Type of construction'), options: R.choices('construction', item.wall_material), value: item.wall_material, placeholder: '', span: 12, required: true }) +
             '<div class="field span-12"><input type="hidden" name="detached" value="0">' +
-            '<label class="tick"><input type="checkbox" name="detached" value="1"' + (truthy(FV.old('detached', rv.detached || false)) ? ' checked' : '') + '> <span>' + t('Detached building') + '</span></label></div>' +
+            '<label class="tick"><input type="checkbox" name="detached" value="1" data-detached' + (truthy(FV.old('detached', rv.detached || false)) ? ' checked' : '') + '> <span>' + t('Detached building') + '</span></label></div>' +
             X.select({ name: 'floors_total', label: FV.__('Number of storeys'), options: storeys(item.floors_total), value: item.id ? item.floors_total : 1, placeholder: '', span: 12 }) +
-            X.select({ name: 'floor', label: FV.__('Storey'), options: storeys(item.floor), value: item.id ? item.floor : 1, placeholder: '', span: 12 }) +
+            // A detached building has storeys of its own, not a storey in a block: the storey goes away.
+            '<div class="span-12" data-floor-field' + (truthy(FV.old('detached', rv.detached || false)) ? ' hidden' : '') + '>' +
+            X.select({ name: 'floor', label: FV.__('Storey'), options: storeys(item.floor), value: item.id ? item.floor : 1, placeholder: '', span: 12 }) + '</div>' +
             X.field({ name: 'year_built', type: 'number', label: FV.__('Year built'), value: item.year_built, span: 12, attrs: 'min="1800"' }) +
             '<fieldset class="field span-12 portal-ticks" data-value-kind><legend>' + t('Choose the type of value being determined for the real estate') + '<span class="req">*</span></legend>' +
             '<div class="tick-row"><label class="tick"><input type="radio" name="value_kind" value="market"' + (market ? ' checked' : '') + '> <span>' + t('Market value') + '</span></label>' +
@@ -451,8 +453,10 @@
             '<fieldset class="portal-fields"' + dis(canEdit) + '>' + mainFields(item, rv) + '</fieldset></details></form>';
 
         html += '<div class="portal-card-body portal-folds">' +
-            '<details class="portal-fold" id="documents-section"><summary>' + t('Documents submitted for the valuation of the real estate') + '</summary>' +
-            '<div class="portal-body portal-cards-flat">' + (exists ? O.documents(TABLE, item) : '<p class="muted">' + t('Documents are uploaded after the object is saved.') + '</p>') + '</div></details>';
+            '<details class="portal-fold" id="documents-section"' + (exists ? '' : ' data-save-first') + '><summary>' + t('Documents submitted for the valuation of the real estate') + '</summary>' +
+            '<div class="portal-body portal-cards-flat">' + (exists ? O.documents(TABLE, item)
+                : '<p class="muted">' + t('The object is saved by itself and the documents open.') + '</p>' +
+                  '<button class="btn btn-primary" type="submit" form="object-form" name="then" value="documents" data-save-first-button>' + FV.icon('upload', 16) + ' ' + t('Upload the documents') + '</button>') + '</div></details>';
 
         ['comparative', 'income'].forEach(function (approach) {
             var value = exists ? item['value_' + approach] : null;
@@ -491,7 +495,7 @@
             (exists && FV.can('delete-records') ? '<form method="post" action="' + FV.route(mod.routeName('destroy'), item.id) + '" class="portal-delete" data-confirm="' + t('Delete this record? It can be restored by an administrator.') + '">' + X.method('DELETE') +
                 '<button class="btn btn-danger btn-icon" type="submit" title="' + t('Delete') + '" aria-label="' + t('Delete') + '">' + FV.icon('trash-2', 16) + '</button></form>' : '') +
             '</div>';
-        if (exists) html += '<p class="portal-notice">' + FV.icon('triangle-alert', 16) + ' <strong>' + t('E-IMZO is not connected!') + '</strong></p>';
+        if (exists) html += '<p class="portal-notice" data-eimzo-status>' + FV.icon('triangle-alert', 16) + ' <strong>' + t('E-IMZO is not connected!') + '</strong></p>';
         html += '</div></section></div>';
 
         return {
@@ -667,6 +671,8 @@
         var attrs = except(data, REPORT_KEYS.concat(['owner_id']));
         var persons = attrs.persons || [];
         delete attrs.persons; delete attrs.owner_id; delete attrs.documents;
+        // A detached building has no storey in a block.
+        if (own(input, 'detached') && truthy(input.detached)) attrs.floor = null;
         attrs.approaches = (attrs.approaches || []).slice();
         Approach.cases.forEach(function (a) { if (attrs.approaches.indexOf(a) < 0) attrs['value_' + a] = null; });
         if (!item && !has(attrs.contract_number)) {
@@ -705,7 +711,8 @@
 
     FV.on('POST', 'admin.real-estates.store', function (p, input) {
         var item = persist(null, validated(input, null), input);
-        return FV.redirect(showUrl(item)).with('status', FV.__('Saved.'));
+        // Opened from the documents of a new object: back with the documents open.
+        return FV.redirect(showUrl(item, input.then === 'documents' ? 'documents-section' : null)).with('status', FV.__('Saved.'));
     });
 
     FV.on('GET', 'admin.real-estates.edit', function (p, query) {
@@ -746,6 +753,7 @@
             attrs.approaches = data.approaches || [];
             Approach.cases.forEach(function (a) { if (attrs.approaches.indexOf(a) < 0) attrs['value_' + a] = null; });
         }
+        if (own(input, 'detached') && truthy(input.detached)) attrs.floor = null;
         cast(attrs);
         FV.DB.update(TABLE, item, attrs);
         if (own(input, 'persons')) FV.Obj.syncPersons(TABLE, item, data.persons || []);

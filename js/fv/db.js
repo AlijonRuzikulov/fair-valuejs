@@ -139,7 +139,7 @@
         small_parts: "id name unit price price_date notes created_at updated_at",
         spare_parts: "id car_model_id name part_number unit price price_date notes created_at updated_at",
         users: "id name email phone role position certificate_number is_active last_login_at email_verified_at password remember_token created_at updated_at certificate_date certificate_issuer access_until organization_id",
-        valuation_steps: "id stepable_type stepable_id action user_id comment created_at",
+        valuation_steps: "id stepable_type stepable_id action user_id comment signature signed_document signer_name signer_pinfl signer_tin signer_serial signer_valid_to created_at",
         vehicles: "id brand model year_made body_type color vin engine_number chassis_number plate_number tech_passport mileage engine_volume fuel_type transmission condition region_id district_id address purpose approaches value_cost value_comparative value_income market_value valuation_date inspection_date contract_number contract_date service_fee report_number verify_code status completed_at appraiser_id created_by notes created_at updated_at deleted_at paid_amount property_type ownership_form identification restrictions organization_id"
     };
     /** Keys of a row in the order a model loaded from the database has them: its columns first. */
