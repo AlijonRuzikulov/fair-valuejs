@@ -8,6 +8,7 @@
  */
 import { db, now, transaction } from './db.js';
 import * as data from './data.js';
+import { backupStatus, makeBackup } from './backup.js';
 import {
     hashPassword, verifyPassword, passwordProblem, createSession, endSession, endSessionsOf,
     lockedFor, recordFailure, clearFailures, logEvent
@@ -100,6 +101,12 @@ function requireReady(ctx) {
 function requireAdmin(ctx) {
     const u = requireUser(ctx);
     if (u.role !== 'admin') throw new HttpError(403, 'This action is unauthorized.');
+    return u;
+}
+/** The administrator of the whole system (not of one organization). */
+function requireMainAdmin(ctx) {
+    const u = requireReady(ctx);
+    if (u.role !== 'admin' || u.organization_id) throw new HttpError(403, 'This action is unauthorized.');
     return u;
 }
 function findUser(id) {
@@ -317,5 +324,20 @@ export const routes = {
         });
         if (added.length) logEvent('users_imported', meta(ctx, { userId: admin.id, email: admin.email, detail: { ids: added } }));
         return { added, users: db.prepare('SELECT * FROM users ORDER BY id').all().map((x) => publicUser(x)) };
+    },
+
+    /* The backups (server/backup.js): the main administrator only ------------- */
+
+    'GET /api/system/backups': async (ctx) => { requireMainAdmin(ctx); return backupStatus(); },
+
+    'POST /api/system/backup': async (ctx) => {
+        const admin = requireMainAdmin(ctx);
+        let made;
+        try { made = await makeBackup('manual'); } catch (err) {
+            logEvent('backup_failed', meta(ctx, { userId: admin.id, email: admin.email, detail: { error: String(err.message || err) } }));
+            throw new HttpError(500, 'The backup could not be made.');
+        }
+        logEvent('backup_made', meta(ctx, { userId: admin.id, email: admin.email, detail: { file: made.file } }));
+        return { made, status: await backupStatus() };
     }
 };

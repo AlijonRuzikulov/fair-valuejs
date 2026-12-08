@@ -169,9 +169,18 @@
     });
 
     // Every minute, and when the tab comes back: is the session still alive on the server?
+    // The pages are drawn here without the server, so this also tells it that the person
+    // works (clicked, typed) since the last minute; without that the session ends after
+    // FV_SESSION_IDLE_MINUTES of nothing done, even with the tab left open.
+    var active = false;
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) {
+        document.addEventListener(ev, function () { active = true; }, { capture: true, passive: true });
+    });
     function check() {
         if (!enabled || !FV.Auth.check()) return;
-        fetch('api/auth/me', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (data) {
+        var headers = active ? {} : { 'X-FV-Background': '1' };
+        active = false;
+        fetch('api/auth/me', { cache: 'no-store', credentials: 'same-origin', headers: headers }).then(function (r) { return r.ok ? r.json() : null; }).then(function (data) {
             if (data && data.server === 'fairvalue' && !data.user) A.signedOutElsewhere();
             else if (data && data.user) me = data.user;
         }).catch(function () { /* offline for a moment */ });

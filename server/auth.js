@@ -78,7 +78,12 @@ export function createSession(userId, ip, userAgent) {
 }
 
 /** The signed-in user of a request, or null. A valid session is kept alive. */
-export function sessionUser(token) {
+/**
+ * The person of a session token. touch = false for what the page asks by
+ * itself (is the session alive, the changes of others): only what the person
+ * does keeps the session from ending after FV_SESSION_IDLE_MINUTES.
+ */
+export function sessionUser(token, touch = true) {
     if (!token || token.length > 100) return null;
     const t = Date.now();
     const row = db.prepare('SELECT * FROM sessions WHERE id_hash = ?').get(sha(token));
@@ -92,8 +97,8 @@ export function sessionUser(token) {
         db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.user_id);
         return null;
     }
-    if (t - row.last_seen > 60_000) db.prepare('UPDATE sessions SET last_seen = ? WHERE id_hash = ?').run(t, row.id_hash);
-    return { user, sessionHash: row.id_hash, expiresAt: Math.min(row.expires_at, t + IDLE) };
+    if (touch && t - row.last_seen > Math.min(60_000, IDLE / 10)) db.prepare('UPDATE sessions SET last_seen = ? WHERE id_hash = ?').run(t, row.id_hash);
+    return { user, sessionHash: row.id_hash, expiresAt: Math.min(row.expires_at, (touch ? t : row.last_seen) + IDLE) };
 }
 
 export function endSession(token) {

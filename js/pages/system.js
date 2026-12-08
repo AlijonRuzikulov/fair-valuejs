@@ -11,6 +11,9 @@
     var ADMIN_EMAIL = 'admin@fairvalue.uz', ADMIN_PASSWORD = 'admin12345';
 
     function cache() { return (DB.data.cache = DB.data.cache || {}); }
+    /** With the server (server/backup.js): what GET api/system/backups said, asked when the page opens. */
+    var backups = null;
+    function onServer() { return !!(FV.Account && FV.Account.enabled()); }
     function stamp(d) { return FV.date.format(d || FV.date.clock(), 'Y-m-d H:i:s'); }
     function hourKey(d) { return 'monitor:errors:' + FV.date.format(d, 'YmdH'); }
 
@@ -71,24 +74,35 @@
         function add(label, status, value, hint) { list.push({ label: label, status: status, value: value, hint: hint || null }); }
 
         add(__('Database'), 'ok', CONFIG.driver + ' · ' + bytes(DB.size()));
-        var disk = cache()['monitor:disk_free'];
+        var disk = onServer() ? (backups ? backups.free : null) : cache()['monitor:disk_free'];
         var free = disk === undefined || disk === null ? false : disk;
         add(__('Free disk space'), free === false ? 'warn' : (free < Math.pow(1024, 3) ? 'warn' : 'ok'), free === false ? '—' : bytes(free),
             free !== false && free < Math.pow(1024, 3) ? __('Less than 1 GB left: uploaded files and the database may stop being saved.') : null);
         var writable = true;
-        try { localStorage.setItem('fairvalue-write-test', '1'); localStorage.removeItem('fairvalue-write-test'); } catch (x) { writable = false; }
+        if (!onServer()) try { localStorage.setItem('fairvalue-write-test', '1'); localStorage.removeItem('fairvalue-write-test'); } catch (x) { writable = false; }
         add(__('Storage folders'), writable ? 'ok' : 'fail', writable ? __('writable') : __('not writable'),
             writable ? null : __('Give the web server write access to storage/ and bootstrap/cache/.'));
 
         var heartbeat = cache()['monitor:scheduler'];
+        if (!onServer()) {
         var late = !heartbeat || FV.date.parse(heartbeat) < new Date(FV.date.clock().getTime() - 5 * 60000);
         add(__('Scheduled tasks (cron)'), late ? 'warn' : 'ok', heartbeat ? ago(heartbeat) : __('never ran'),
             late ? __('Add the cron line from the README: rates, audit checks and cleanup run from it.') : null);
+        }
 
-        var backup = cache()['monitor:backup'];
-        var old = !backup || FV.date.parse(backup) < FV.date.addDays(FV.date.clock(), -2);
-        add(__('Database backup'), old ? 'warn' : 'ok', backup ? ago(backup) : __('never made'),
-            old ? __('A copy is made every night by cron (php artisan db:backup) into storage/app/backups. Also keep copies on another computer.') : null);
+        if (onServer()) {
+            var last = backups && backups.last, failed = backups && backups.error;
+            var late2 = !last || FV.date.parse(last.at) < FV.date.addDays(FV.date.clock(), -2);
+            var broke = failed && (!last || failed.at > last.at);
+            add(__('Database backup'), broke ? 'fail' : (late2 ? 'warn' : 'ok'), !backups ? '…' : (last ? ago(last.at) : __('never made')),
+                broke ? __('The last backup failed: :error', { error: failed.error }) :
+                    __('An encrypted copy of the database and the files is made every night at :time into :dir. Copy them to another computer in Uzbekistan too, and keep the key apart from them.', { time: backups ? backups.time : '02:30', dir: backups ? backups.dir : 'server/backups' }));
+        } else {
+            var backup = cache()['monitor:backup'];
+            var old = !backup || FV.date.parse(backup) < FV.date.addDays(FV.date.clock(), -2);
+            add(__('Database backup'), old ? 'warn' : 'ok', backup ? ago(backup) : __('never made'),
+                old ? __('A copy is made every night by cron (php artisan db:backup) into storage/app/backups. Also keep copies on another computer.') : null);
+        }
 
         var rateDate = DB.table('currency_rates').reduce(function (m, r) { return String(r.rate_date) > m ? String(r.rate_date) : m; }, '');
         var stale = !rateDate || FV.date.parse(FV.date.day(rateDate)) < FV.date.addDays(FV.date.clock(), -4);
@@ -103,6 +117,8 @@
         add(__('Audit log integrity'), audit === null ? 'warn' : (audit.ok ? 'ok' : 'fail'),
             audit === null ? __('not checked yet') : (audit.ok ? __(':count records intact', { count: audit.checked }) : __('changed outside the system (record #:id)', { id: audit.broken_id })),
             audit ? __('Checked: :date', { date: audit.checked_at }) : null);
+
+        if (onServer()) return list.concat(serverChecks());
 
         // Configuration of a public site.
         add(__('Debug mode'), CONFIG.debug ? 'fail' : 'ok', CONFIG.debug ? __('on') : __('off'),
@@ -125,6 +141,16 @@
 
         add(__('Security alerts to Telegram'), CONFIG.telegram ? 'ok' : 'warn', CONFIG.telegram ? __('on') : __('off'),
             CONFIG.telegram ? null : __('Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to receive alerts.'));
+        return list;
+    }
+
+    /** The configuration checks of the Node.js server (server/index.js) in place of the Laravel ones. */
+    function serverChecks() {
+        var list = [], https = location.protocol === 'https:';
+        function add(label, status, value, hint) { list.push({ label: label, status: status, value: value, hint: hint || null }); }
+        add(__('HTTPS'), https ? 'ok' : 'warn', location.origin, https ? null : __('Put nginx with an HTTPS certificate in front of the server (deploy/nginx.conf).'));
+        add(__('Secure session cookie'), https ? 'ok' : 'warn', https ? __('on') : __('off'), https ? null : __('It is on by itself once the site is opened over https.'));
+        add(__('Demo mode'), 'ok', __('off'));
         return list;
     }
 
@@ -215,9 +241,10 @@
                     '<td class="t-right cell-num">' + st[s[0]].day + '</td><td class="t-right cell-num">' + st[s[0]].week + '</td></tr>';
             }).join('') + '</tbody></table>');
 
-        var versions = [['PHP', CONFIG.php], ['Laravel', CONFIG.laravel], [__('Environment'), CONFIG.env], [__('Server time'), FV.date.format(FV.date.clock(), 'd.m.Y H:i') + ' (' + CONFIG.timezone + ')']];
+        var versions = onServer() ? [['Node.js', backups && backups.node || '—']] : [['PHP', CONFIG.php], ['Laravel', CONFIG.laravel], [__('Environment'), CONFIG.env]];
+        versions = versions.concat([[__('Server time'), FV.date.format(FV.date.clock(), 'd.m.Y H:i') + ' (' + CONFIG.timezone + ')']]);
         html += X.card({ title: __('Server'), icon: 'server' }, '<dl class="details" style="grid-template-columns: 1fr">' + versions.map(function (v) { return X.detail(v[0], v[1]); }).join('') + '</dl>');
-        html += serverCard();
+        html += onServer() ? backupCard() : serverCard();
         html += '</aside></div>';
 
         return FV.page({ title: __('System status'), subtitle: problems ? __(':count items need attention', { count: problems }) : __('Everything works'), nav: 'system', icon: 'activity', content: html, init: init });
@@ -243,6 +270,28 @@
         return X.card({ title: __('Server part of the site'), icon: 'server' }, body);
     }
 
+    /** The backups the server keeps, and one more now. */
+    function backupCard() {
+        var list = backups ? backups.list : [];
+        var body = !backups ? '<p class="muted">…</p>' : !list.length ? X.empty({ icon: 'archive', title: __('No backups yet') }) :
+            '<ul class="mini-list">' + list.slice(0, 7).map(function (b) {
+                var m = /(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)/.exec(b.file);
+                return '<li><span class="mini-icon" style="--c: var(--c-emerald)">' + FV.icon('archive', 16) + '</span><div class="grow"><strong>' +
+                    e(m ? m[3] + '.' + m[2] + '.' + m[1] + ' ' + m[4] + ':' + m[5] : b.file) + '</strong><small>' + e(bytes(b.size)) + ' · ' + e(b.file) + '</small></div></li>';
+            }).join('') + '</ul>' + (list.length > 7 ? '<p class="muted" style="margin-top: 8px">' + e(__('Kept: the last :count', { count: backups.keep })) + '</p>' : '');
+        body += '<form method="post" action="' + FV.route('admin.system.backup') + '" style="margin-top: 12px">' +
+            '<button class="btn btn-sm" type="submit">' + FV.icon('archive', 14) + ' ' + t('Make a backup now') + '</button></form>';
+        return X.card({ title: __('Backups'), icon: 'archive' }, body);
+    }
+
+    FV.on('POST', 'admin.system.backup', function () {
+        FV.authorize('admin');
+        return FV.Account.request('POST', 'system/backup').then(function (res) {
+            backups = res.status;
+            return FV.redirect(FV.route('admin.system.index')).with('status', __('The backup has been made.'));
+        });
+    });
+
     FV.on('POST', 'admin.system.server-token', function (p, input) {
         FV.authorize('admin');
         FV.Server.setToken(String(input.token || '').trim());
@@ -251,6 +300,14 @@
 
     /** disk_free_space(): what the browser still lets the site keep, measured after the page is drawn. */
     function init() {
+        if (onServer()) {
+            FV.Account.request('GET', 'system/backups').then(function (res) {
+                var changed = JSON.stringify(res) !== JSON.stringify(backups);
+                backups = res;
+                if (changed) FV.render(true);
+            }).catch(function () { /* shown as unknown */ });
+            return;
+        }
         if (!navigator.storage || !navigator.storage.estimate) return;
         navigator.storage.estimate().then(function (est) {
             var free = Math.max(0, (est.quota || 0) - (est.usage || 0));

@@ -40,7 +40,12 @@ Server bo‘lsa sayt buni o‘zi aniqlaydi va kirish server orqali ishlaydi:
   yozuv o‘chirilsa fayl ham o‘chadi; eski brauzer fayllari bir marta serverga o‘tkaziladi va
   server aynan shu baytlarni olganini tasdiqlagandan keyingina brauzerdan o‘chiriladi.
 
-Zaxira nusxa uchun `server/data/` papkasini (baza va fayllar) to‘liq nusxalang.
+- **har kecha shifrlangan zaxira nusxa** (baza + fayllar) `server/backups/` ga olinadi va qayta o‘qib
+  tekshiriladi; tiklash — `node server/restore.js <fayl>`; kalit birinchi ishga tushirishda bir marta chiqadi;
+- Content-Security-Policy (faqat saytning o‘z skriptlari), API ga so‘rovlar cheklovi, 2 soat harakatsizlikda
+  seans yopiladi (sahifaning o‘zi yuboradigan so‘rovlar seansni uzaytirmaydi).
+
+Serverga o‘rnatish, nginx/HTTPS, systemd va zaxira nusxalarni tashqariga ko‘chirish: [deploy/README.md](deploy/README.md).
 
 Birinchi ishga tushirishda administrator yaratiladi va uning tasodifiy paroli **bir marta** konsolga chiqadi
 (yoki `FV_ADMIN_PASSWORD` bilan bering). Baza: `server/data/fairvalue.db` (gitga ham, saytga ham chiqmaydi).

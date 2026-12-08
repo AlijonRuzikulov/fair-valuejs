@@ -156,6 +156,7 @@ window.FV_ROUTES = {
 "admin.system.index": "/admin/system",
 "admin.system.sessions.destroy": "/admin/system/sessions/{session}",
 "admin.system.server-token": "/admin/system/server-token",
+"admin.system.backup": "/admin/system/backup",
 "admin.tools": "/admin/tools",
 "admin.users.index": "/admin/users",
 "admin.users.store": "/admin/users",

@@ -11,7 +11,10 @@
  *   FV_TRUST_PROXY=1                behind nginx: the address and HTTPS come from X-Forwarded-*
  *   FV_ADMIN_EMAIL, FV_ADMIN_PASSWORD   the first administrator (a random password is printed otherwise)
  *   FV_SESSION_IDLE_MINUTES=120  FV_SESSION_MAX_HOURS=12
+ *   FV_RATE_PER_MINUTE=600          API requests per address
  *   ANALOG_DOMAINS                  the listing sites the analog search may open
+ *   FV_BACKUP_DIR=server/backups  FV_BACKUP_TIME=02:30  FV_BACKUP_KEEP=14  FV_BACKUP_KEY
+ *                                   the nightly encrypted backups (server/backup.js)
  *
  * /api/status, /api/page and /api/image are the ones of worker/index.js
  * (the same code), here only for signed-in people.
@@ -27,6 +30,7 @@ import { COOKIE, sessionUser, hashPassword, randomPassword, logEvent } from './a
 import { routes, HttpError } from './api.js';
 import worker from '../worker/index.js';
 import { saveFile, readStored, removeFile, MAX_FILE } from './files.js';
+import { scheduleBackups } from './backup.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 8080);
@@ -123,12 +127,20 @@ function clientIp(req) {
 function isHttps(req) {
     return TRUST_PROXY ? String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' : !!req.socket.encrypted;
 }
+/** Too large: answered at once, the rest is not read (the connection is closed after the answer). */
+function tooLarge() {
+    const err = new HttpError(413, 'Payload Too Large');
+    err.headers = { Connection: 'close' };
+    return err;
+}
 function readBody(req, limit = MAX_BODY) {
     return new Promise((resolve, reject) => {
-        let size = 0; const chunks = [];
+        if (Number(req.headers['content-length']) > limit) return reject(tooLarge());
+        let size = 0, over = false; const chunks = [];
         req.on('data', (c) => {
+            if (over) return;
             size += c.length;
-            if (size > limit) { reject(new HttpError(413, 'Payload Too Large')); req.destroy(); return; }
+            if (size > limit) { over = true; chunks.length = 0; reject(tooLarge()); return; }
             chunks.push(c);
         });
         req.on('end', () => resolve(Buffer.concat(chunks)));
@@ -147,7 +159,30 @@ function match(method, pathname) {
     return null;
 }
 
+/*
+ * What the pages may load and run: only the scripts of this site (no inline
+ * scripts, no eval), so an injected <script> or onclick="" does nothing.
+ * Outside: the exchange rates (cbu.uz), the map (openstreetmap.org) and
+ * E-IMZO on the person's own computer (127.0.0.1).
+ */
+const CSP = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https://tile.openstreetmap.org",
+    "font-src 'self' data:",
+    "connect-src 'self' https://cbu.uz https://nominatim.openstreetmap.org ws://127.0.0.1:64646 wss://127.0.0.1:64443",
+    "media-src 'self' blob:",
+    "frame-src 'self' blob:",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'"
+].join('; ');
+
 const SECURITY_HEADERS = {
+    'Content-Security-Policy': CSP,
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'same-origin',
@@ -155,14 +190,37 @@ const SECURITY_HEADERS = {
     'Cross-Origin-Opener-Policy': 'same-origin'
 };
 
+/*
+ * Requests to the API per address: FV_RATE_PER_MINUTE (600) on average, as
+ * many at once. Enough for an office behind one address; a script that
+ * hammers the server gets 429. (Sign-in has its own, stricter limit.)
+ */
+const RATE = Math.max(60, Number(process.env.FV_RATE_PER_MINUTE || 600));
+const buckets = new Map();
+function allowed(ip) {
+    const t = Date.now();
+    let b = buckets.get(ip);
+    if (!b) { b = { tokens: RATE, at: t }; buckets.set(ip, b); }
+    b.tokens = Math.min(RATE, b.tokens + (t - b.at) * RATE / 60_000);
+    b.at = t;
+    if (b.tokens < 1) return false;
+    b.tokens -= 1;
+    return true;
+}
+setInterval(() => {
+    const old = Date.now() - 120_000;
+    for (const [ip, b] of buckets) if (b.at < old) buckets.delete(ip);
+}, 60_000).unref();
+
 /* ------------------------------------------------------------------ */
 /* The API                                                             */
 /* ------------------------------------------------------------------ */
 
 async function api(req, res, url) {
+    if (!allowed(clientIp(req))) return json(res, 429, { message: 'Too Many Requests' }, { 'Retry-After': '10' });
     const https = isHttps(req);
     const token = cookies(req)[COOKIE] || null;
-    const current = sessionUser(token);
+    const current = sessionUser(token, req.headers['x-fv-background'] !== '1');
     const write = !['GET', 'HEAD'].includes(req.method);
 
     // Changes come only from the pages of this site: the header a form of another site cannot send, and the same origin.
@@ -201,7 +259,7 @@ async function api(req, res, url) {
             if (req.method === 'DELETE') { await removeFile(u, key); return json(res, 200, { ok: true }); }
             return json(res, 405, { message: 'Method Not Allowed' });
         } catch (err) {
-            if (err.status) return json(res, err.status, { message: err.message });
+            if (err.status) return json(res, err.status, { message: err.message }, err.headers || {});
             throw err;
         }
     }
@@ -241,7 +299,9 @@ async function api(req, res, url) {
 
 /* ------------------------------------------------------------------ */
 
-const server = createServer(async (req, res) => {
+// Slow clients (headers sent a byte at a time) are cut off: checked every 5 s, not every 30 s.
+// A whole request may take 5 minutes (a 25 MB file over a slow line).
+const server = createServer({ headersTimeout: 15_000, requestTimeout: 300_000, connectionsCheckingInterval: 5_000 }, async (req, res) => {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     let url;
@@ -251,11 +311,10 @@ const server = createServer(async (req, res) => {
         if (!['GET', 'HEAD'].includes(req.method)) return send(res, 405, 'Method Not Allowed');
         return await serveStatic(req, res, url.pathname);
     } catch (err) {
-        if (err instanceof HttpError) return json(res, err.status, { message: err.message });
+        if (err instanceof HttpError) return json(res, err.status, { message: err.message }, err.headers || {});
         console.error(err);
         if (!res.headersSent) json(res, 500, { message: 'Server Error' });
     }
 });
-server.headersTimeout = 20_000;
-server.requestTimeout = 30_000;
 server.listen(PORT, HOST, () => console.log(`Fair Value: http://${HOST}:${PORT}  (database ${DB_FILE})`));
+scheduleBackups();

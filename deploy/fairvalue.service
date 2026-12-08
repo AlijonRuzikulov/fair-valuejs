@@ -1,0 +1,47 @@
+# /etc/systemd/system/fairvalue.service
+#   useradd --system --home /opt/fairvalue --shell /usr/sbin/nologin fairvalue
+#   git clone https://github.com/AlijonRuzikulov/fair-valuejs /opt/fairvalue && chown -R fairvalue: /opt/fairvalue
+#   systemctl daemon-reload && systemctl enable --now fairvalue
+#   journalctl -u fairvalue      (the first administrator's password and the backup key are printed here once)
+
+[Unit]
+Description=Fair Value
+After=network.target
+
+[Service]
+Type=simple
+User=fairvalue
+Group=fairvalue
+WorkingDirectory=/opt/fairvalue
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/index.js
+Restart=on-failure
+RestartSec=5
+
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+Environment=FV_TRUST_PROXY=1
+Environment=TZ=Asia/Tashkent
+Environment=FV_ADMIN_EMAIL=admin@fairvalue.uz
+# Backups on another disk if there is one (copy them off the server too: deploy/README.md):
+# Environment=FV_BACKUP_DIR=/srv/backup/fairvalue
+# The key of the backups in a file only root reads, instead of server/data/backup.key:
+# EnvironmentFile=/etc/fairvalue.env        (a line FV_BACKUP_KEY=...)
+
+# The process may write only its data and backups.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/opt/fairvalue/server/data /opt/fairvalue/server/backups
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

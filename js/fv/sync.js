@@ -34,8 +34,10 @@
     /* Talking to the server                                               */
     /* ------------------------------------------------------------------ */
 
-    function call(method, path, body) {
+    /** background: asked by the page itself, not by the person (the session is not kept alive by it). */
+    function call(method, path, body, background) {
         var init = { method: method, credentials: 'same-origin', cache: 'no-store', headers: { 'X-FV-Request': '1' } };
+        if (background) init.headers['X-FV-Background'] = '1';
         if (body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
         return fetch('api/' + path, init).then(function (r) {
             return r.json().catch(function () { return {}; }).then(function (data) {
@@ -161,7 +163,7 @@
     function pull() {
         if (!on || !loaded || loaded.anonymous || pending || !FV.Auth.check()) return Promise.resolve();
         return queue = queue.then(function () {
-            return call('GET', 'data/changes?since=' + rev).then(function (res) {
+            return call('GET', 'data/changes?since=' + rev, undefined, true).then(function (res) {
                 (res.rows || []).forEach(function (w) {
                     var list = DB.table(w.t), k = String(w.pk);
                     var i = list.findIndex(function (r) { return pk(w.t, r) === k; });
