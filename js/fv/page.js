@@ -1059,7 +1059,12 @@ FV.initPage = function () {
       var fold = summary.parentElement;
       if (fold.open) return; // being closed
       e.preventDefault();
+      // Closing a long fold above this one would leave the page scrolled far below:
+      // the clicked heading stays where it was on the screen.
+      var before = summary.getBoundingClientRect().top;
       openAlone(fold);
+      var shift = summary.getBoundingClientRect().top - before;
+      if (shift) window.scrollBy(0, shift);
     });
   });
   // A required field left empty in a closed fold: its fold opens, so the browser can point at it.
