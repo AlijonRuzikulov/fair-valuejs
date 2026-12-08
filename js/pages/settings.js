@@ -99,9 +99,9 @@
                 hint: __('With approval, the appraiser submits the report and only an administrator (the director) completes it.') }) +
             X.select({ name: 'report_script', label: __('Alphabet of reports'), options: [['latn', 'O‘zbekcha (lotin)'], ['cyrl', 'Ўзбекча (кирилл)']], value: v.report_script, span: '6',
                 hint: __('Used for new reports; each report can still be switched.') }) +
-            X.select({ name: 'admin_theme', label: __('Look of the admin panel'), options: [['classic', __('Classic, like the valuation portal')], ['modern', __('Modern')]], value: v.admin_theme || 'classic', span: '3',
-                hint: __('Classic: the coloured menu and the layout the appraisers are used to.') }) +
-            X.select({ name: 'admin_color', label: __('Colour of the menu'), options: [['azure', __('Light blue')], ['orange', __('Orange, as on the valuation portal')]], value: v.admin_color || 'azure', span: '3' }) +
+            X.select({ name: 'admin_theme', label: __('Look of the admin panel'), options: [['classic', __('Studio')], ['modern', __('Modern')]], value: v.admin_theme || 'classic', span: '3',
+                hint: __('Studio: the layout the appraisers are used to, in the colours of Fair Value.') }) +
+            X.select({ name: 'admin_color', label: __('Colour of the menu'), options: [['azure', __('Violet')], ['orange', __('Copper')]], value: v.admin_color || 'azure', span: '3' }) +
             X.select({ name: 'public_site', label: __('Public website'), options: [['0', __('Off: the address opens the sign-in page')], ['1', __('On: the company website with services and requests')]], value: FV.PublicSite.enabled() ? '1' : '0', span: '6',
                 hint: __('Off: only the sign-in page and the work panel open, and reports and contracts are printed without QR codes. On: the website and the check of reports by their QR code are open to everyone.') }) +
             X.textarea({ name: 'membership', label: __('Membership certificate of the appraisers\' association'), value: v.membership, rows: 2,
