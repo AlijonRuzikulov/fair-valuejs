@@ -101,8 +101,14 @@
     FV.on('POST', 'logout', function () {
         var u = FV.Auth.user();
         if (u) FV.Activity.record('logout', 'users', u, null, null, u);
+        // On the server: the last changes go first, then the session ends there.
+        if (FV.Account.enabled()) {
+            return FV.Sync.flush().catch(function () { /* signed out anyway */ }).then(function () {
+                FV.Auth.logout();
+                return FV.Account.logout();
+            }).then(function () { return FV.redirect(FV.route('login')); });
+        }
         FV.Auth.logout();
-        if (FV.Account.enabled()) return FV.Account.logout().then(function () { return FV.redirect(FV.route('login')); });
         return FV.redirect(FV.route('login'));
     }, { readonlyOk: true });
 

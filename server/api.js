@@ -7,6 +7,7 @@
  * them translated.
  */
 import { db, now, transaction } from './db.js';
+import * as data from './data.js';
 import {
     hashPassword, verifyPassword, passwordProblem, createSession, endSession, endSessionsOf,
     lockedFor, recordFailure, clearFailures, logEvent
@@ -90,6 +91,12 @@ function requireUser(ctx) {
     if (!ctx.user) throw new HttpError(401, 'Unauthenticated.');
     return ctx.user;
 }
+/** Signed in, and with a password of their own (not the one the administrator gave). */
+function requireReady(ctx) {
+    const u = requireUser(ctx);
+    if (u.must_change_password) throw new HttpError(403, 'Set a password of your own before you start working.');
+    return u;
+}
 function requireAdmin(ctx) {
     const u = requireUser(ctx);
     if (u.role !== 'admin') throw new HttpError(403, 'This action is unauthorized.');
@@ -104,7 +111,45 @@ const meta = (ctx, extra = {}) => ({ ip: ctx.ip, userAgent: ctx.userAgent, ...ex
 
 /* ------------------------------------------------------------------ */
 
+/** The rules of the data say no: the same answer as any other refusal. */
+function guarded(fn) {
+    try { return fn(); } catch (err) {
+        if (err instanceof data.Problem) throw new HttpError(err.status, err.message);
+        throw err;
+    }
+}
+
 export const routes = {
+    /* The data of the panel (server/data.js) ---------------------------------- */
+
+    'GET /api/data/public': () => ({ settings: data.publicSettings() }),
+
+    'GET /api/data': (ctx) => {
+        const u = requireReady(ctx);
+        return { ...data.snapshot(u), empty: data.isEmpty() };
+    },
+
+    'GET /api/data/changes': (ctx) => data.changesSince(requireReady(ctx), ctx.query.since),
+
+    'POST /api/data/ids': (ctx) => {
+        requireReady(ctx);
+        return guarded(() => data.reserve(String(ctx.body.t || ''), ctx.body.n));
+    },
+
+    'POST /api/data/commit': (ctx) => {
+        const u = requireReady(ctx);
+        return guarded(() => data.commit(u, ctx.body.ops, ctx));
+    },
+
+    'POST /api/data/import': (ctx) => {
+        const u = requireReady(ctx);
+        const out = guarded(() => data.importAll(u, ctx.body.tables, ctx.body.seq));
+        logEvent('data_imported', meta(ctx, { userId: u.id, email: u.email, detail: { rows: out.count } }));
+        return out;
+    },
+
+    /* Signing in ------------------------------------------------------------- */
+
     /** Who is signed in (also: "this site has a server"). */
     'GET /api/auth/me': (ctx) => ({ server: 'fairvalue', user: publicUser(ctx.user, true), expires_at: ctx.expiresAt || null }),
 
@@ -180,8 +225,11 @@ export const routes = {
 
     /** The employees: every signed-in person sees the list (names of the appraisers and so on). */
     'GET /api/users': (ctx) => {
-        requireUser(ctx);
-        return { users: db.prepare('SELECT * FROM users ORDER BY id').all().map((x) => publicUser(x)) };
+        const u = requireUser(ctx);
+        // The main administrator: everyone; the others: the employees of their own organisation.
+        const all = db.prepare('SELECT * FROM users ORDER BY id').all();
+        const mine = u.role === 'admin' && !u.organization_id ? all : all.filter((x) => (x.organization_id || null) === (u.organization_id || null));
+        return { users: mine.map((x) => publicUser(x)) };
     },
 
     'POST /api/users': async (ctx) => {

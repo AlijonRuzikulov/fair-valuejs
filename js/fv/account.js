@@ -109,6 +109,8 @@
         login: function (email, password) {
             return A.request('POST', 'auth/login', { email: email, password: password }).then(function (data) {
                 me = data.user;
+                return FV.Sync ? FV.Sync.afterLogin() : null;
+            }).then(function () {
                 A.mirror([me]);
                 FV.Auth.signIn(FV.DB.find('users', me.id), false);
                 FV.Session.put('initial_password', !!me.must_change_password);
@@ -118,7 +120,9 @@
 
         logout: function () {
             me = null;
-            return A.request('POST', 'auth/logout', {}).catch(function () { /* signed out here anyway */ });
+            return A.request('POST', 'auth/logout', {}).catch(function () { /* signed out here anyway */ }).then(function () {
+                if (FV.Sync) FV.Sync.clear();
+            });
         },
 
         /** The session ended on the server (expired, password changed elsewhere, deactivated): here too. */
@@ -126,15 +130,22 @@
             me = null;
             if (!FV.Auth.check()) return;
             FV.Auth.logout();
+            if (FV.Sync) FV.Sync.clear();
             FV.flash('errors', { email: [FV.__('Your session has ended. Sign in again.')] });
             FV.go(FV.route('login'), true);
         },
 
         /** After one's own profile was saved on the server. */
         update: function (user) {
+            var wasLocked = !!(me && me.must_change_password);
             me = Object.assign({}, me || {}, user);
             A.mirror([user]);
             if (!user.must_change_password) FV.Session.forget('initial_password');
+            // The own password is set: now the data comes.
+            if (wasLocked && !me.must_change_password && FV.Sync && FV.Sync.enabled()) {
+                return FV.Sync.afterLogin().then(function () { A.mirror([me]); return A.syncUsers(); });
+            }
+            return Promise.resolve();
         }
     };
 

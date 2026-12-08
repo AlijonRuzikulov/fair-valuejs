@@ -206,7 +206,8 @@
                 name: data.name, email: data.email, phone: data.phone === undefined ? null : data.phone,
                 current_password: input.current_password || null, password: input.password || null, password_confirmation: input.password_confirmation || null
             }).then(function (res) {
-                FV.Account.update(res.user);
+                return FV.Account.update(res.user).then(function () { return res; });
+            }).then(function (res) {
                 var fresh = FV.DB.find('users', user.id), changes = {};
                 ['name', 'email', 'phone'].forEach(function (k) { if (!same(before0[k], fresh[k])) changes[k] = { old: before0[k] === undefined ? null : before0[k], 'new': fresh[k] }; });
                 if (Object.keys(changes).length) FV.Activity.record('updated', 'users', fresh, changes, fresh.name);

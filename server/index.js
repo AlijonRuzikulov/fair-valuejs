@@ -122,12 +122,12 @@ function clientIp(req) {
 function isHttps(req) {
     return TRUST_PROXY ? String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' : !!req.socket.encrypted;
 }
-function readBody(req) {
+function readBody(req, limit = MAX_BODY) {
     return new Promise((resolve, reject) => {
         let size = 0; const chunks = [];
         req.on('data', (c) => {
             size += c.length;
-            if (size > MAX_BODY) { reject(new HttpError(413, 'Payload Too Large')); req.destroy(); return; }
+            if (size > limit) { reject(new HttpError(413, 'Payload Too Large')); req.destroy(); return; }
             chunks.push(c);
         });
         req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
@@ -189,7 +189,7 @@ async function api(req, res, url) {
 
     let body = {};
     if (write) {
-        const raw = await readBody(req);
+        const raw = await readBody(req, url.pathname === '/api/data/import' ? 40 * 1024 * 1024 : url.pathname === '/api/data/commit' ? 8 * 1024 * 1024 : MAX_BODY);
         if (raw) {
             if (!/^application\/json\b/.test(String(req.headers['content-type'] || ''))) return json(res, 415, { message: 'Unsupported Media Type' });
             try { body = JSON.parse(raw); } catch { return json(res, 400, { message: 'Bad Request' }); }

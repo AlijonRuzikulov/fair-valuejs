@@ -25,7 +25,16 @@ Server bo‘lsa sayt buni o‘zi aniqlaydi va kirish server orqali ishlaydi:
   yoki 12 soatdan keyin tugaydi; parol almashtirilsa yoki xodim o‘chirilsa boshqa seanslar yopiladi;
 - parolni taxmin qilish cheklangan (bir hisob + bir manzildan 15 daqiqada 5 ta xato);
 - kirishlar, xatolar, parol o‘zgarishlari serverdagi `auth_events` jadvaliga yoziladi;
-- xodimlar serverda; administrator bergan parol birinchi kirishda almashtiriladi.
+- xodimlar serverda; administrator bergan parol birinchi kirishda almashtiriladi;
+- **barcha ma’lumot serverda** (obyektlar, mijozlar, kataloglar, qadamlar, audit jurnali):
+  brauzer faqat xodimga ruxsat etilganini oladi va xotirada ushlaydi (kompyuterda qolmaydi);
+  har bir o‘zgarishni server rollar qoidasi bo‘yicha tekshiradi — F12 orqali yuborilgan
+  o‘zgarish ham rad etiladi; tashkilotlar bir-birining ma’lumotini ko‘rmaydi;
+  audit jurnalini server yozadi (kim, qayerdan — brauzerning so‘zi emas), uni o‘zgartirib bo‘lmaydi;
+- birinchi bosh administrator kirganda shu brauzerdagi eski ma’lumot bir marta serverga ko‘chiriladi
+  (eski nusxa brauzerda `fairvalue-db-v3-sent-to-server` nomi bilan qoladi).
+
+Fayllar (hujjatlar, rasmlar) hali brauzerda — ular keyingi bosqichda serverga o‘tadi.
 
 Birinchi ishga tushirishda administrator yaratiladi va uning tasodifiy paroli **bir marta** konsolga chiqadi
 (yoki `FV_ADMIN_PASSWORD` bilan bering). Baza: `server/data/fairvalue.db` (gitga ham, saytga ham chiqmaydi).

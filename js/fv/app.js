@@ -907,7 +907,8 @@
         var res;
         try { res = m.route.handler(m.params, input, { query: query, form: form, submitter: submitter }); } catch (err) { handleError(err); return; }
         FV.Auth.storePasswordHash();
-        Promise.resolve(res).then(function (r) {
+        // On the server the changes of the action are written (or refused) before the next page.
+        Promise.resolve(res).then(function (r) { return FV.Sync ? FV.Sync.settle(r) : r; }).then(function (r) {
             if (follow(r)) return;
             if (r && (r.content || typeof r === 'string')) { draw(r); window.scrollTo(0, 0); return; }
             FV.go(lastPageHash() || '#/', true);
