@@ -288,7 +288,9 @@
             var u = FV.DB.find('users', item.appraiser_id);
             if (u) list.push([u.id, u.name]);
         }
-        return list;
+        // The person signed in is marked, as in the original: "NAME (Ўзим)".
+        var me = FV.Auth.id();
+        return list.map(function (o) { return String(o[0]) === String(me) ? [o[0], o[1] + ' (' + FV.__('Myself') + ')'] : o; });
     }
 
     function mainFields(item, rv) {
@@ -452,11 +454,10 @@
             '<details class="portal-fold" id="main" open><summary>' + t('Main data of the real estate') + '</summary>' +
             '<fieldset class="portal-fields"' + dis(canEdit) + '>' + mainFields(item, rv) + '</fieldset></details></form>';
 
+        // A new object: its files can be chosen before the fields above are filled; they are saved with it (Save below).
         html += '<div class="portal-card-body portal-folds">' +
-            '<details class="portal-fold" id="documents-section"' + (exists ? '' : ' data-save-first') + '><summary>' + t('Documents submitted for the valuation of the real estate') + '</summary>' +
-            '<div class="portal-body portal-cards-flat">' + (exists ? O.documents(TABLE, item)
-                : '<p class="muted">' + t('The object is saved by itself and the documents open.') + '</p>' +
-                  '<button class="btn btn-primary" type="submit" form="object-form" name="then" value="documents" data-save-first-button>' + FV.icon('upload', 16) + ' ' + t('Upload the documents') + '</button>') + '</div></details>';
+            '<details class="portal-fold" id="documents-section"' + (exists ? '' : ' open') + '><summary>' + t('Documents submitted for the valuation of the real estate') + '</summary>' +
+            '<div class="portal-body portal-cards-flat">' + (exists ? O.documents(TABLE, item) : newDocuments(canEdit)) + '</div></details>';
 
         ['comparative', 'income'].forEach(function (approach) {
             var value = exists ? item['value_' + approach] : null;
@@ -473,8 +474,11 @@
 
         html += '<div class="portal-card-body portal-card-end">';
         if (exists) {
+            var withQr = FV.PublicSite && FV.PublicSite.enabled();
             html += '<div class="portal-files pdf-buttons">' +
+                (withQr ? '<a class="btn" href="' + FV.route('admin.real-estates.report.pdf', { id: item.id, qr: 1 }) + '" data-pdf>' + FV.icon('qr-code', 14) + ' ' + t('Report PDF QR Code') + '</a>' : '') +
                 '<a class="btn" href="' + FV.route('admin.real-estates.report.pdf', { id: item.id, qr: 0 }) + '" data-pdf>' + FV.icon('file-text', 14) + ' ' + t('Report PDF') + '</a>' +
+                (withQr ? '<a class="btn" href="' + FV.route(mod.routeName('contract.pdf'), { id: item.id, qr: 1 }) + '" data-pdf>' + FV.icon('qr-code', 14) + ' ' + t('Contract PDF QR Code') + '</a>' : '') +
                 '<a class="btn" href="' + FV.route(mod.routeName('contract.pdf'), item.id) + '" data-pdf>' + FV.icon('file-pen-line', 14) + ' ' + t('Contract PDF') + '</a>' +
                 '<a class="btn" href="' + FV.route('admin.real-estates.report', item.id) + '" target="_blank">' + FV.icon('scroll-text', 14) + ' ' + t('Valuation report') + '</a>' +
                 '<a class="btn" href="' + FV.route(mod.routeName('print'), item.id) + '" target="_blank">' + FV.icon('printer', 14) + ' ' + t('Certificate') + '</a>' +
@@ -502,10 +506,45 @@
             title: FV.__('Valuation of real estate (:kind)', { kind: kindLabel }),
             nav: 'realestate.' + kind,
             icon: mod.icon(),
-            content: html
+            content: html,
+            init: exists ? null : restoreChosen
         };
     }
     FV.RealEstatePortal = portal;
+
+    /*
+     * The files of a new object, chosen in its boxes before it is saved. When
+     * the saving is refused (a field above is wrong) the page is drawn again:
+     * the files chosen are put back in their boxes, nobody chooses them twice.
+     */
+    var chosen = null;
+    function newDocuments(canEdit) {
+        var K = FV.DocumentKind;
+        return '<p class="muted">' + t('The files are saved together with the object: choose them now, fill in the fields when you like, then press Save.') + '</p>' +
+            '<div class="portal-docs">' + K.slotsFor('real_estate').map(function (kind) {
+                var label = K.portalLabel(kind);
+                return '<div class="field portal-doc"><span class="portal-doc-label">' + e(label) + '</span>' +
+                    '<label class="portal-drop" data-portal-drop><input type="file" form="object-form" name="documents[' + kind + '][]" multiple' +
+                    ' accept="' + (kind === 'photo' ? 'image/*' : FV.Attachment.ACCEPT) + '" data-portal-drop-input data-new-docs="' + kind + '" aria-label="' + e(label) + '"' + (canEdit ? '' : ' disabled') + '>' +
+                    '<span data-portal-drop-text>' + t('Click here to upload the file!') + '</span></label>' +
+                    FV.errorP('documents.' + kind + '.*') + '</div>';
+            }).join('') + '</div>';
+    }
+    function restoreChosen(root) {
+        if (!chosen || typeof DataTransfer !== 'function') return;
+        FV.$$('[data-new-docs]', root).forEach(function (input) {
+            var files = chosen[input.dataset.newDocs];
+            if (!files || !files.length) return;
+            var dt = new DataTransfer();
+            files.forEach(function (f) { dt.items.add(f); });
+            input.files = dt.files;
+            input.dispatchEvent(new Event('change'));
+        });
+    }
+    // Another page than the new object: what was chosen there is let go.
+    window.addEventListener('hashchange', function () {
+        if (chosen && !/^#\/admin\/real-estates\/create\b/.test(location.hash)) chosen = null;
+    });
 
     /* ------------------------------------------------------------------ */
     /* Validation (ValuationController + RealEstateController)             */
@@ -647,7 +686,13 @@
         if (!own(input, 'status')) input.status = (item && item.status) || 'new';
         normalizeNumbers(input);
         prepareOwner(input);
-        return FV.validate(input, Object.assign(baseRules(input, item), rules(input)), attributeNames());
+        var all = Object.assign(baseRules(input, item), rules(input));
+        if (own(input, 'documents')) {
+            all.documents = ['nullable', 'array'];
+            all['documents.*'] = ['array', 'max:20'];
+            all['documents.*.*'] = [FV.Attachment.fileRule];
+        }
+        return FV.validate(input, all, Object.assign(attributeNames(), { 'documents.*.*': FV.__('File') }));
     }
 
     /** Report fields of the form go to the report data; an emptied one takes its default again. */
@@ -710,9 +755,19 @@
     });
 
     FV.on('POST', 'admin.real-estates.store', function (p, input) {
-        var item = persist(null, validated(input, null), input);
-        // Opened from the documents of a new object: back with the documents open.
-        return FV.redirect(showUrl(item, input.then === 'documents' ? 'documents-section' : null)).with('status', FV.__('Saved.'));
+        chosen = FV.Attachment.chosen(input);
+        input.documents = chosen || {};
+        var data = validated(input, null);
+        var files = chosen;
+        var item = persist(null, data, input);
+        chosen = null;
+        if (!files) return FV.redirect(showUrl(item, null)).with('status', FV.__('Saved.'));
+        // The files chosen before: kept for the object; the page opens at its documents.
+        return FV.Attachment.keepChosen(TABLE, item, files).then(function (n) {
+            return FV.redirect(showUrl(item, 'documents-section')).with('status', FV.__('Saved.') + ' ' + FV.trans_choice('{1} File uploaded.|[2,*] :count files uploaded.', n));
+        }, function () {
+            return FV.redirect(showUrl(item, 'documents-section')).with('error', FV.__('The object is saved, but not all the files were uploaded: add them again here.'));
+        });
     });
 
     FV.on('GET', 'admin.real-estates.edit', function (p, query) {

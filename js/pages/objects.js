@@ -761,11 +761,12 @@
             [FV.__('Report by the director'), step('approved') || (status === 'completed' ? true : null)],
             [FV.__('Invoice by the customer'), step('accepted')]
         ];
+        var viaEds = FV.EImzo && FV.EImzo.required() ? ' (' + FV.__('via EDS') + ')' : '';
         return '<ul class="sign-rows">' + rows.map(function (r) {
             var done = r[1];
             var title = done && done !== true ? ' title="' + e(F.datetime(done.created_at)) + ' · ' + e(done.signer_name || (FV.DB.find('users', done.user_id) || {}).name || '') + '"' : '';
             var ecp = done && done !== true && done.signature ? ' <span class="badge badge-success" title="' + e(FV.__('Signed with E-IMZO') + ': ' + done.signer_name) + '">' + t('EDS') + '</span>' : '';
-            return '<li>' + e(r[0]) + ' ' + (done ? '<span class="badge badge-info"' + title + '>' + t('Confirmed') + '</span>' + ecp : '<span class="badge badge-warning">' + t('Not confirmed') + '</span>') + '</li>';
+            return '<li>' + e(r[0] + viaEds) + ' ' + (done ? '<span class="badge badge-info"' + title + '>' + t('Confirmed') + '</span>' + ecp : '<span class="badge badge-warning">' + t('Not confirmed') + '</span>') + '</li>';
         }).join('') + '</ul>';
     }
 

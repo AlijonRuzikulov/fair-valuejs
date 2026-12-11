@@ -225,11 +225,19 @@
     FV.hasOld = function () { return !!FV.current.old; };
 
     /** $errors */
+    /** The keys of the errors a name stands for: itself, or with "*" any one part ('documents.photo.*' → documents.photo.0, …). */
+    function errorKeys(k) {
+        var errs = FV.current.errors;
+        if (String(k).indexOf('*') < 0) return errs[k] && errs[k].length ? [k] : [];
+        var re = new RegExp('^' + String(k).split('*').map(function (s) { return s.replace(/[.+?^${}()|[\]\\]/g, '\\$&'); }).join('[^.]+') + '$');
+        return Object.keys(errs).filter(function (x) { return re.test(x) && errs[x].length; });
+    }
     FV.errors = {
-        has: function (k) { return !!(FV.current.errors[k] && FV.current.errors[k].length); },
+        has: function (k) { return errorKeys(k).length > 0; },
         first: function (k) {
             if (k === undefined) { var ks = Object.keys(FV.current.errors); return ks.length ? FV.current.errors[ks[0]][0] : null; }
-            return FV.errors.has(k) ? FV.current.errors[k][0] : null;
+            var found = errorKeys(k);
+            return found.length ? FV.current.errors[found[0]][0] : null;
         },
         any: function () { return Object.keys(FV.current.errors).length > 0; },
         all: function () { var out = []; Object.keys(FV.current.errors).forEach(function (k) { out = out.concat(FV.current.errors[k]); }); return out; },

@@ -112,6 +112,38 @@
         }
     };
 
+    A.ACCEPT = ACCEPT;
+    /** The rule of one uploaded file: its kind and size. */
+    A.fileRule = function (key, file, fail) {
+        if (!(file instanceof File)) { fail(FV.validationMessage('file', { attribute: FV.__('File') })); return; }
+        var ext = FV.fileExt(file);
+        if (MIMES.indexOf(ext) < 0) fail(FV.validationMessage('mimes', { attribute: FV.__('File'), values: MIMES.join(', ') }));
+        else if (file.size / 1024 > MAX_KB) fail(FV.validationMessage('max.file', { attribute: FV.__('File'), max: MAX_KB }));
+    };
+    /** documents[kind][] of a form: only the files really chosen, { kind: [File, ...] } (null when none). */
+    A.chosen = function (input) {
+        var out = {}, any = false;
+        var docs = input && input.documents;
+        if (docs && typeof docs === 'object') {
+            Object.keys(docs).forEach(function (k) {
+                var list = [].concat(docs[k] || []).filter(function (f) { return f instanceof File && (f.name || f.size); });
+                if (list.length && K.has(k)) { out[k] = list; any = true; }
+            });
+        }
+        return any ? out : null;
+    };
+    /** The chosen files of each box, kept for the object one after another; then one line in the log. */
+    A.keepChosen = function (table, owner, chosen) {
+        var names = [], chain = Promise.resolve();
+        Object.keys(chosen || {}).forEach(function (kind) {
+            chosen[kind].forEach(function (f) {
+                chain = chain.then(function () { return A.keep(table, owner, f, kind); });
+                names.push(f.name);
+            });
+        });
+        return chain.then(function () { if (names.length) FV.Activity.record('uploaded', table, owner, { files: names }); return names.length; });
+    };
+
     function mimeOf(name) {
         var ext = (String(name).match(/\.([^.]+)$/) || [])[1];
         ext = String(ext || '').toLowerCase();

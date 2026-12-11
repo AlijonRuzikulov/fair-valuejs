@@ -169,6 +169,7 @@
     var WORDS = {
         'litsenziya': 'лицензия', 'litsenziyasi': 'лицензияси', 'litsenziyalangan': 'лицензияланган',
         'sotsial': 'социал', 'tsex': 'цех', 'kompyuter': 'компьютер', 'kompyuterlar': 'компьютерлар',
+        'evro': 'евро', 'yevro': 'евро', 'evroremont': 'евроремонт',
         'aprel': 'апрель', 'iyun': 'июнь', 'iyul': 'июль', 'sentabr': 'сентябрь', 'oktabr': 'октябрь',
         'noyabr': 'ноябрь', 'dekabr': 'декабрь', 'fevral': 'февраль', 'yanvar': 'январь',
         'pensiya': 'пенсия', 'yevro': 'евро', 'yeyish': 'ейиш', 'panel': 'панель', 'dvigatel': 'двигатель', 'model': 'модель', 'modeli': 'модели',
