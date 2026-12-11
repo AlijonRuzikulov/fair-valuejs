@@ -120,18 +120,6 @@
         if (MIMES.indexOf(ext) < 0) fail(FV.validationMessage('mimes', { attribute: FV.__('File'), values: MIMES.join(', ') }));
         else if (file.size / 1024 > MAX_KB) fail(FV.validationMessage('max.file', { attribute: FV.__('File'), max: MAX_KB }));
     };
-    /** documents[kind][] of a form: only the files really chosen, { kind: [File, ...] } (null when none). */
-    A.chosen = function (input) {
-        var out = {}, any = false;
-        var docs = input && input.documents;
-        if (docs && typeof docs === 'object') {
-            Object.keys(docs).forEach(function (k) {
-                var list = [].concat(docs[k] || []).filter(function (f) { return f instanceof File && (f.name || f.size); });
-                if (list.length && K.has(k)) { out[k] = list; any = true; }
-            });
-        }
-        return any ? out : null;
-    };
     /** The chosen files of each box, kept for the object one after another; then one line in the log. */
     A.keepChosen = function (table, owner, chosen) {
         var names = [], chain = Promise.resolve();
@@ -232,6 +220,129 @@
 
         return X.card({ title: FV.__('Documents for the valuation'), icon: 'folder-open', actions: actions }, html);
     };
+
+    /* ------------------------------------------------------------------ */
+    /* objects/_documents of an object not saved yet                      */
+    /* ------------------------------------------------------------------ */
+
+    /*
+     * The same card as above, for a new object: the files are chosen before
+     * the fields are filled and kept here (in this page) until the object is
+     * saved; then they are its files (FV.Attachment.keepChosen). A refused
+     * saving draws the page again: the files are still in their places.
+     */
+    var picked = {}, pickedUrls = [];
+    var urlOf = typeof WeakMap === 'function' ? new WeakMap() : null;
+    function thumbUrl(file) {
+        if (!urlOf || !/^image\/(jpeg|png|webp|gif)$/.test(file.type)) return null;
+        if (!urlOf.has(file)) { var u = URL.createObjectURL(file); urlOf.set(file, u); pickedUrls.push(u); }
+        return urlOf.get(file);
+    }
+    function extOf(file) { var m = String(file.name || '').match(/\.([^.\/\\]+)$/); return m ? m[1].toUpperCase() : 'FILE'; }
+
+    var N = FV.NewDocuments = {
+        /** { kind: [File, ...] } of what was chosen, or null. */
+        files: function () {
+            var out = {}, any = false;
+            Object.keys(picked).forEach(function (k) { if (picked[k].length) { out[k] = picked[k].slice(); any = true; } });
+            return any ? out : null;
+        },
+        clear: function () {
+            pickedUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+            pickedUrls = []; picked = {};
+            if (urlOf) urlOf = new WeakMap();
+        },
+        add: function (files, kind) {
+            Array.prototype.forEach.call(files || [], function (f) {
+                if (!(f instanceof File) || (!f.name && !f.size)) return;
+                var k = kind && K.has(kind) ? kind : K.guess(f.name, /^image\//.test(f.type));
+                (picked[k] = picked[k] || []).push(f);
+            });
+        },
+        html: function (table) { return '<div data-new-documents="' + table + '">' + N.card(table) + '</div>'; },
+        card: function (table) {
+            var type = FV.MORPH[table];
+            var slots = K.slotsFor(type), required = K.requiredFor(type);
+            Object.keys(picked).forEach(function (k) { if (slots.indexOf(k) < 0 && picked[k].length) { (picked.other = picked.other || []).push.apply(picked.other, picked[k]); delete picked[k]; } });
+            var missing = required.filter(function (k) { return !(picked[k] || []).length; });
+            var kindOptions = K.options(slots);
+            var actions = missing.length
+                ? '<span class="badge badge-warning" title="' + e(missing.map(K.label).join(', ')) + '">' + t('Missing: :count', { count: missing.length }) + '</span>'
+                : '<span class="badge badge-success">' + FV.icon('check', 12) + ' ' + t('All the documents are here') + '</span>';
+            var html = '<p class="field-hint" style="margin: 0 0 10px">' + t('The files are saved together with the object: choose them now, fill in the fields when you like, then press Save.') + '</p>' +
+                '<label class="dropzone dropzone-sm" data-dropzone data-new-drop>' + FV.icon('upload', 20) +
+                '<span><strong>' + t('Choose files') + '</strong> ' + t('or drag them here') + ' — ' + t('the kind is told by the file name and can be changed') + '</span>' +
+                '<input type="file" multiple accept="' + ACCEPT + '" data-new-pick></label>';
+            html += '<div class="doc-slots">' + slots.map(function (kind) {
+                var list = picked[kind] || [], isMissing = missing.indexOf(kind) >= 0;
+                var s = '<section class="' + FV.cls('doc-slot', { 'is-wide': kind === 'photo' || kind === 'other', 'is-missing': isMissing }) + '">' +
+                    '<header class="doc-slot-head"><span class="doc-slot-icon">' + FV.icon(K.icon(kind), 16) + '</span><strong>' + e(K.label(kind)) + '</strong>' +
+                    (list.length ? '<span class="chip">' + list.length + '</span>' : '') +
+                    (isMissing ? '<span class="badge badge-warning">' + t('Missing') + '</span>' : '') +
+                    '<label class="btn btn-sm btn-ghost doc-slot-add">' + FV.icon('plus', 14) + ' ' + t('Add') +
+                    '<input type="file" multiple accept="' + (kind === 'photo' ? 'image/*' : ACCEPT) + '"' + (kind === 'photo' ? ' capture="environment"' : '') + ' class="sr-only" data-new-pick="' + kind + '"></label>' +
+                    '</header>' + FV.errorP('documents.' + kind + '.*');
+                if (!list.length) return s + '<p class="doc-slot-empty">' + t('No files yet') + '</p></section>';
+                s += '<div class="doc-thumbs">' + list.map(function (file, i) {
+                    var url = thumbUrl(file);
+                    return '<figure class="doc-thumb"><span class="doc-thumb-view" title="' + e(file.name) + '">' +
+                        (url ? '<img src="' + e(url) + '" alt="' + e(file.name) + '">' : '<span class="doc-thumb-file">' + e(extOf(file)) + '</span>') + '</span>' +
+                        '<figcaption><span class="doc-thumb-name" title="' + e(file.name) + '">' + e(file.name) + '</span><small>' + e(F.bytes(file.size)) + ' · ' + t('not saved yet') + '</small></figcaption>' +
+                        '<div class="doc-thumb-tools">' +
+                        '<button class="btn btn-sm btn-icon btn-ghost btn-danger" type="button" data-new-remove="' + kind + ':' + i + '" title="' + t('Delete') + '" aria-label="' + t('Delete') + ': ' + e(file.name) + '">' + FV.icon('trash-2', 15) + '</button>' +
+                        '<select class="input input-sm" aria-label="' + t('What the file is') + '" data-new-kind="' + kind + ':' + i + '">' +
+                        kindOptions.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === kind ? ' selected' : '') + '>' + e(o[1]) + '</option>'; }).join('') + '</select>' +
+                        '</div></figure>';
+                }).join('') + '</div>';
+                return s + '</section>';
+            }).join('') + '</div>';
+            return X.card({ title: FV.__('Documents for the valuation'), icon: 'folder-open', actions: actions }, html);
+        }
+    };
+
+    // The card answers by itself (it is not a form): choosing, dropping, moving to another kind, taking away.
+    function redraw(box) {
+        var open = box.closest('details');
+        box.innerHTML = N.card(box.getAttribute('data-new-documents'));
+        if (open) open.open = true;
+    }
+    function at(spec) { var p = String(spec).split(':'); return { kind: p[0], i: Number(p[1]) }; }
+    document.addEventListener('change', function (ev) {
+        var el = ev.target, box = el.closest && el.closest('[data-new-documents]');
+        if (!box) return;
+        if (el.hasAttribute('data-new-pick')) {
+            N.add(el.files, el.getAttribute('data-new-pick') || null);
+            redraw(box);
+        } else if (el.hasAttribute('data-new-kind')) {
+            var w = at(el.getAttribute('data-new-kind')), list = picked[w.kind] || [];
+            var f = list.splice(w.i, 1)[0];
+            if (f) (picked[el.value] = picked[el.value] || []).push(f);
+            redraw(box);
+        }
+    });
+    document.addEventListener('click', function (ev) {
+        var btn = ev.target.closest && ev.target.closest('[data-new-remove]');
+        if (!btn) return;
+        var box = btn.closest('[data-new-documents]'), w = at(btn.getAttribute('data-new-remove'));
+        if (picked[w.kind]) picked[w.kind].splice(w.i, 1);
+        if (box) redraw(box);
+    });
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(function (name) {
+        document.addEventListener(name, function (ev) {
+            var zone = ev.target.closest && ev.target.closest('[data-new-drop]');
+            if (!zone) return;
+            ev.preventDefault();
+            zone.classList.toggle('is-over', name === 'dragenter' || name === 'dragover');
+            if (name === 'drop' && ev.dataTransfer && ev.dataTransfer.files.length) {
+                N.add(ev.dataTransfer.files, null);
+                redraw(zone.closest('[data-new-documents]'));
+            }
+        });
+    });
+    // Another page than a new object: what was chosen there is let go.
+    window.addEventListener('hashchange', function () {
+        if (!/\/create\b/.test(location.hash.split('?')[0])) N.clear();
+    });
 
     function firstPrefixed(prefix) {
         var keys = Object.keys(FV.current.errors).filter(function (k) { return k.indexOf(prefix) === 0; });

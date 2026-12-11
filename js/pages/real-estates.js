@@ -457,7 +457,7 @@
         // A new object: its files can be chosen before the fields above are filled; they are saved with it (Save below).
         html += '<div class="portal-card-body portal-folds">' +
             '<details class="portal-fold" id="documents-section"' + (exists ? '' : ' open') + '><summary>' + t('Documents submitted for the valuation of the real estate') + '</summary>' +
-            '<div class="portal-body portal-cards-flat">' + (exists ? O.documents(TABLE, item) : newDocuments(canEdit)) + '</div></details>';
+            '<div class="portal-body portal-cards-flat">' + (exists ? O.documents(TABLE, item) : FV.NewDocuments.html(TABLE)) + '</div></details>';
 
         ['comparative', 'income'].forEach(function (approach) {
             var value = exists ? item['value_' + approach] : null;
@@ -506,45 +506,12 @@
             title: FV.__('Valuation of real estate (:kind)', { kind: kindLabel }),
             nav: 'realestate.' + kind,
             icon: mod.icon(),
-            content: html,
-            init: exists ? null : restoreChosen
+            content: html
         };
     }
     FV.RealEstatePortal = portal;
 
-    /*
-     * The files of a new object, chosen in its boxes before it is saved. When
-     * the saving is refused (a field above is wrong) the page is drawn again:
-     * the files chosen are put back in their boxes, nobody chooses them twice.
-     */
-    var chosen = null;
-    function newDocuments(canEdit) {
-        var K = FV.DocumentKind;
-        return '<p class="muted">' + t('The files are saved together with the object: choose them now, fill in the fields when you like, then press Save.') + '</p>' +
-            '<div class="portal-docs">' + K.slotsFor('real_estate').map(function (kind) {
-                var label = K.portalLabel(kind);
-                return '<div class="field portal-doc"><span class="portal-doc-label">' + e(label) + '</span>' +
-                    '<label class="portal-drop" data-portal-drop><input type="file" form="object-form" name="documents[' + kind + '][]" multiple' +
-                    ' accept="' + (kind === 'photo' ? 'image/*' : FV.Attachment.ACCEPT) + '" data-portal-drop-input data-new-docs="' + kind + '" aria-label="' + e(label) + '"' + (canEdit ? '' : ' disabled') + '>' +
-                    '<span data-portal-drop-text>' + t('Click here to upload the file!') + '</span></label>' +
-                    FV.errorP('documents.' + kind + '.*') + '</div>';
-            }).join('') + '</div>';
-    }
-    function restoreChosen(root) {
-        if (!chosen || typeof DataTransfer !== 'function') return;
-        FV.$$('[data-new-docs]', root).forEach(function (input) {
-            var files = chosen[input.dataset.newDocs];
-            if (!files || !files.length) return;
-            var dt = new DataTransfer();
-            files.forEach(function (f) { dt.items.add(f); });
-            input.files = dt.files;
-            input.dispatchEvent(new Event('change'));
-        });
-    }
-    // Another page than the new object: what was chosen there is let go.
-    window.addEventListener('hashchange', function () {
-        if (chosen && !/^#\/admin\/real-estates\/create\b/.test(location.hash)) chosen = null;
-    });
+
 
     /* ------------------------------------------------------------------ */
     /* Validation (ValuationController + RealEstateController)             */
@@ -755,12 +722,12 @@
     });
 
     FV.on('POST', 'admin.real-estates.store', function (p, input) {
-        chosen = FV.Attachment.chosen(input);
-        input.documents = chosen || {};
+        // The files chosen in the documents card of the new object (FV.NewDocuments): checked with the fields.
+        var files = FV.NewDocuments.files();
+        input.documents = files || {};
         var data = validated(input, null);
-        var files = chosen;
         var item = persist(null, data, input);
-        chosen = null;
+        FV.NewDocuments.clear();
         if (!files) return FV.redirect(showUrl(item, null)).with('status', FV.__('Saved.'));
         // The files chosen before: kept for the object; the page opens at its documents.
         return FV.Attachment.keepChosen(TABLE, item, files).then(function (n) {
