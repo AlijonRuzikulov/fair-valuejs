@@ -422,7 +422,7 @@
             '<div class="field span-8 portal-value-actions">' +
             (canEdit ? '<button class="btn btn-success" type="submit">' + FV.icon('check', 16) + ' ' + t('Save') + '</button>' +
                 (recon.reconciled > 0 && (item.report || {}).final_typed ? '<button class="btn btn-info" type="submit" name="reconciled" value="1">' + FV.icon('calculator', 16) + ' ' + t('Use the reconciled value') + '</button>' : '') +
-                '<a class="btn" href="' + FV.route('admin.real-estates.report.edit', item.id) + '#step-approaches">' + FV.icon('sliders-horizontal', 16) + ' ' + t('Scores of the approaches') + '</a>' : '') +
+                (R.PREPARATION ? '<a class="btn" href="' + FV.route('admin.real-estates.report.edit', item.id) + '#step-approaches">' + FV.icon('sliders-horizontal', 16) + ' ' + t('Scores of the approaches') + '</a>' : '') : '') +
             '</div></fieldset></form>';
         return html;
     }
@@ -482,7 +482,7 @@
                 '<a class="btn" href="' + FV.route(mod.routeName('contract.pdf'), item.id) + '" data-pdf>' + FV.icon('file-pen-line', 14) + ' ' + t('Contract PDF') + '</a>' +
                 '<a class="btn" href="' + FV.route('admin.real-estates.report', item.id) + '" target="_blank">' + FV.icon('scroll-text', 14) + ' ' + t('Valuation report') + '</a>' +
                 '<a class="btn" href="' + FV.route(mod.routeName('print'), item.id) + '" target="_blank">' + FV.icon('printer', 14) + ' ' + t('Certificate') + '</a>' +
-                (canEdit ? '<a class="btn" href="' + FV.route('admin.real-estates.report.edit', item.id) + '">' + FV.icon('list-checks', 14) + ' ' + t('Prepare the report') + '</a>' : '') +
+                (canEdit && R.PREPARATION ? '<a class="btn" href="' + FV.route('admin.real-estates.report.edit', item.id) + '">' + FV.icon('list-checks', 14) + ' ' + t('Prepare the report') + '</a>' : '') +
                 '</div>';
         }
         html += '<details class="portal-fold" id="approach-cost"><summary>' + t('Enter the buildings to be valued') +

@@ -97,7 +97,7 @@
             X.field({ name: 'completion', type: 'number', label: __('Construction completed (%)'), value: FV.number_format(Number(rv.completion) || 0, 2, '.', ''), span: 12, required: true, attrs: 'min="0" max="100" step="0.01"' }) +
             X.select({ name: 'ownership_form', label: __('Form of ownership'), options: choices('ownership_form'), value: rv.ownership_form === undefined ? null : rv.ownership_form, placeholder: '', span: 12, required: true }) +
             X.select({ name: 'land_rights', label: __('Ownership right to the land plot'), options: choices('land_rights'), value: rv.land_rights === undefined ? null : rv.land_rights, placeholder: '', span: 12, required: true }) +
-            '<p class="span-12 act-more"><a href="' + FV.route('admin.real-estates.report.edit', item.id) + '#step-inspection">' + FV.icon('list', 14) + ' ' + t('Condition and wear of the structural elements') + '</a></p>' +
+            (R.PREPARATION ? '<p class="span-12 act-more"><a href="' + FV.route('admin.real-estates.report.edit', item.id) + '#step-inspection">' + FV.icon('list', 14) + ' ' + t('Condition and wear of the structural elements') + '</a></p>' : '') +
             '</div></div></fieldset>';
         if (edit) h += '<footer class="act-foot"><button class="btn btn-primary" type="submit">' + FV.icon('check', 16) + ' ' + t('Save') + '</button></footer>';
         return h + '</form>';

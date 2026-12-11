@@ -969,7 +969,7 @@
                 { label: __('With QR codes'), url: link({ qr: null }), active: qr },
                 { label: __('Without QR codes'), url: link({ qr: 0 }), active: !qr }
             ] : []),
-            edit: FV.can('edit-valuation', item) ? { label: __('Report data'), url: reportRoute('admin.real-estates.report.edit', item) } : null,
+            edit: R.PREPARATION && FV.can('edit-valuation', item) ? { label: __('Report data'), url: reportRoute('admin.real-estates.report.edit', item) } : null,
             back: { label: __('Back'), url: FV.route('admin.real-estates.show', item.id) }
         };
         return render(item, script, qr, toolbar).then(function (r) {
@@ -1306,6 +1306,7 @@
     FV.on('GET', 'admin.real-estates.report.edit', function (p) {
         var item = find(p.id);
         FV.authorize('edit-valuation', item);
+        if (!R.PREPARATION) return FV.redirect(FV.route('admin.real-estates.show', item.id));
         return formPage(item);
     });
 

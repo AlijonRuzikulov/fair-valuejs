@@ -290,6 +290,13 @@
     function isImage(a) { return /^image\//.test(a.mime || '') || /\.(jpe?g|png|gif|webp|bmp)$/i.test(a.original_name || a.path || ''); }
     FV.isImage = isImage;
 
+    /**
+     * The page "Preparing the report" is not used for now: its buttons are
+     * hidden and its address leads to the object. The page, its data and the
+     * printed report stay as they are; true brings it back.
+     */
+    R.PREPARATION = false;
+
     R.checklist = function (o) {
         var applied = FV.Obj.approachList(o);
         var appraiser = o.appraiser_id ? FV.DB.find('users', o.appraiser_id) : null;
@@ -358,7 +365,7 @@
         }
         if (!applied.length) g.approaches.push([FV.__('The approaches are not chosen'), 'object']);
         applied.forEach(function (a) {
-            if (a !== 'comparative' && none(o['value_' + a])) g.approaches.push([FV.__('Value by the approach') + ': ' + FV.Enum.ValuationApproach.label(a), 'object']);
+            if (none(o['value_' + a])) g.approaches.push([FV.__('Value by the approach') + ': ' + FV.Enum.ValuationApproach.label(a), 'object']);
         });
         if (none(o.market_value)) g.approaches.push([FV.__('Final market value'), 'field:market_value']);
         if (!appraiser) g.report.push([FV.__('Appraiser'), 'object']);
