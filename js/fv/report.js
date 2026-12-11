@@ -332,6 +332,43 @@
         };
     };
 
+    /**
+     * What keeps each step from being done (the same rules as R.steps), and
+     * where it is filled in: the page shows it under the step, so nobody
+     * looks for it on this page when it is on the object page or in Settings.
+     * Where: 'object', 'analogs', 'settings', 'appraiser', 'field:<name>' or
+     * 'step:<key>' (on this page).
+     */
+    R.gaps = function (o) {
+        var applied = FV.Obj.approachList(o);
+        var appraiser = o.appraiser_id ? FV.DB.find('users', o.appraiser_id) : null;
+        var included = FV.Obj.analogs('real_estates', o).filter(function (a) { return a.included && FV.Analog && FV.Analog.isUsable(a); }).length;
+        var none = function (v) { return v === null || v === undefined; };
+        var g = { documents: [], object: [], inspection: [], analogs: [], approaches: [], report: [] };
+        if (!clientsOf(o).length) g.documents.push([FV.__('Owner'), 'object']);
+        if (!FV.filled(o.cadastral_number)) g.documents.push([FV.__('Cadastral number'), 'object']);
+        if (!(Number(o.total_area) > 0)) g.object.push([FV.__('Total area'), 'object']);
+        if (!FV.filled(o.address)) g.object.push([FV.__('Address'), 'object']);
+        if (!o.region_id) g.object.push([FV.__('Region'), 'object']);
+        if (!o.inspection_date) g.inspection.push([FV.__('Inspection date'), 'field:inspection_date']);
+        if (!FV.Obj.attachments('real_estates', o).some(isImage)) g.inspection.push([FV.__('Photos of the object'), 'step:documents']);
+        if (applied.indexOf('comparative') >= 0) {
+            if (included < 3) g.analogs.push([FV.__('At least three analogues'), 'analogs']);
+            if (none(o.value_comparative)) g.analogs.push([FV.__('Value by the comparative approach'), 'analogs']);
+        }
+        if (!applied.length) g.approaches.push([FV.__('The approaches are not chosen'), 'object']);
+        applied.forEach(function (a) {
+            if (a !== 'comparative' && none(o['value_' + a])) g.approaches.push([FV.__('Value by the approach') + ': ' + FV.Enum.ValuationApproach.label(a), 'object']);
+        });
+        if (none(o.market_value)) g.approaches.push([FV.__('Final market value'), 'field:market_value']);
+        if (!appraiser) g.report.push([FV.__('Appraiser'), 'object']);
+        else if (!FV.filled(appraiser.certificate_number)) g.report.push([FV.__('Qualification certificate of the appraiser'), 'appraiser']);
+        if (!FV.filled(FV.Setting.get('inn')) || !FV.filled(FV.Setting.get('bank_account'))) g.report.push([FV.__('Company details (TIN, bank account)'), 'settings']);
+        return g;
+    };
+    /** Steps that do not apply to the object: the analogues when the comparative approach is not chosen. */
+    R.notNeeded = function (o) { return { analogs: FV.Obj.approachList(o).indexOf('comparative') < 0 }; };
+
     /** RealEstate::isFlat */
     R.isFlat = function (o) {
         var f = String(R.values(o)['function'] || '');

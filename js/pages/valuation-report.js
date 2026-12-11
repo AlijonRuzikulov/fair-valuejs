@@ -1019,8 +1019,33 @@
         if (type === 'number') return X.field({ name: name, label: lb[name], value: value, money: true, span: span });
         return X.field({ name: name, label: lb[name], value: value, span: span, attrs: (list ? 'list="' + list + '" ' : '') + 'autocomplete="off"' });
     }
-    function stepBadge(ok) {
+    function stepBadge(ok, skip) {
+        if (skip) return '<span class="badge badge-muted">' + t('Not needed') + '</span>';
         return ok ? '<span class="badge badge-success">' + FV.icon('check', 12) + ' ' + t('Done') + '</span>' : '<span class="badge badge-warning">' + t('To fill in') + '</span>';
+    }
+    /** Under a step that is not done: what is missing, each a link to where it is filled in. */
+    function stepGaps(item, list) {
+        if (!list || !list.length) return '';
+        var show = FV.route('admin.real-estates.show', item.id);
+        var appraiser = item.appraiser_id ? FV.DB.find('users', item.appraiser_id) : null;
+        var me = FV.Auth.user();
+        var where = function (w) {
+            if (w === 'object') return [show, __('on the object page')];
+            if (w === 'analogs') return [show + '#analogs', __('on the object page')];
+            if (w === 'settings') return [FV.can('admin') ? FV.route('admin.settings.edit') : null, __('in Settings')];
+            if (w === 'appraiser') {
+                if (appraiser && me && appraiser.id === me.id) return [FV.route('admin.profile.edit'), __('in the profile')];
+                return [FV.can('admin') && appraiser ? FV.route('admin.users.edit', appraiser.id) : null, __('in the employee data')];
+            }
+            if (w.indexOf('field:') === 0) return ['#f-' + w.slice(6), null];
+            if (w.indexOf('step:') === 0) return ['#step-' + w.slice(5), null];
+            return [null, null];
+        };
+        return '<p class="prep-gaps">' + FV.icon('triangle-alert', 15) + '<span class="prep-gaps-title">' + t('Missing') + ':</span>' + list.map(function (g) {
+            var w = where(g[1]);
+            var text = e(g[0]) + (w[1] ? ' <small>(' + e(w[1]) + ')</small>' : '');
+            return w[0] ? '<a class="prep-gap" href="' + e(w[0]) + '">' + text + '</a>' : '<span class="prep-gap">' + text + '</span>';
+        }).join('') + '</p>';
     }
     function shareText(v) { v = Number(v || 0); return F.number(v, v % 1 ? 1 : 0); }
 
@@ -1047,18 +1072,22 @@
         ];
         var applied = FV.Obj.approachList(item);
         var keys = Object.keys(steps);
-        var done = keys.filter(function (k) { return steps[k]; }).length;
+        var gaps = R.gaps(item), skip = R.notNeeded(item);
+        // A step that does not apply is not counted: "1 of 5", not "1 of 6" with a step done by itself.
+        var counted = keys.filter(function (k) { return !skip[k]; });
+        var done = counted.filter(function (k) { return steps[k]; }).length;
         var card = function (key, no, body) {
-            return X.card({ title: no + ' · ' + stepInfo[key][0], icon: stepInfo[key][2], 'class': 'prep-step', attrs: 'id="step-' + key + '" data-step="' + key + '"', actions: stepBadge(steps[key]) }, body);
+            return X.card({ title: no + ' · ' + stepInfo[key][0], icon: stepInfo[key][2], 'class': 'prep-step', attrs: 'id="step-' + key + '" data-step="' + key + '"', actions: stepBadge(steps[key], skip[key]) },
+                (steps[key] || skip[key] ? '' : stepGaps(item, gaps[key])) + body);
         };
         var field = function (name, type, span) { return reportField(lb, name, type, values[name] === undefined ? null : values[name], span); };
         var thumb = function (file) { return '<img data-attachment="' + file.id + '" alt="' + e(file.name) + '" loading="lazy">'; };
 
         var h = '<div class="prep">\n<aside class="prep-steps" aria-label="' + t('Steps') + '">' +
-            '<div class="prep-progress"><span>' + t(':done of :total steps done', { done: done, total: keys.length }) + '</span><i style="--p: ' + phpRound(done / keys.length * 100) + '%"></i></div><ol>';
+            '<div class="prep-progress"><span>' + t(':done of :total steps done', { done: done, total: counted.length }) + '</span><i style="--p: ' + phpRound(done / counted.length * 100) + '%"></i></div><ol>';
         keys.forEach(function (key, i) {
-            h += '<li' + ' class="' + (steps[key] ? 'is-done' : '') + '"' + '><a href="#step-' + key + '" data-step-link="' + key + '">' +
-                '<span class="prep-num">' + (steps[key] ? FV.icon('check', 14) : (i + 1)) + '</span>' +
+            h += '<li' + ' class="' + (skip[key] ? 'is-skipped' : steps[key] ? 'is-done' : '') + '"' + (skip[key] ? ' title="' + t('Not needed') + '"' : '') + '><a href="#step-' + key + '" data-step-link="' + key + '">' +
+                '<span class="prep-num">' + (skip[key] ? '–' : steps[key] ? FV.icon('check', 14) : (i + 1)) + '</span>' +
                 '<span><strong>' + e(stepInfo[key][0]) + '</strong><small>' + e(stepInfo[key][1]) + '</small></span></a></li>';
         });
         h += '</ol></aside>\n<div class="prep-main">';
@@ -1200,8 +1229,14 @@
         /* 5. Approaches and value */
         var ap = '<div class="form-grid">';
         ['reason_comparative', 'reason_cost', 'reason_income', 'hbu_conclusion'].forEach(function (n) { ap += field(n, 'textarea', 12); });
-        ap += '</div><h3 class="sub-title">' + t('Reconciliation of the approaches') + '</h3>' +
-            '<p class="field-hint">' + t('Score each applied approach by each criterion (0–10). The weights of the approaches are the shares of their scores.') + '</p>' +
+        ap += '</div><h3 class="sub-title">' + t('Reconciliation of the approaches') + '</h3>';
+        // No approach chosen on the object page: a table of dashes says nothing; what to do instead.
+        if (!applied.length) {
+            ap += '<p class="field-hint">' + t('The table of the scores appears when the approaches are chosen on the object page.') + '</p>' +
+                '<div class="final-pick">' + X.field({ name: 'market_value', label: __('Final market value'), value: item.market_value, money: true, suffix: __('sum'), span: 12 }) + '</div>';
+            h += card('approaches', 5, ap);
+        } else {
+        ap += '<p class="field-hint">' + t('Score each applied approach by each criterion (0–10). The weights of the approaches are the shares of their scores.') + '</p>' +
             '<div class="table-wrap"><table class="report-scores" data-scores><thead><tr><th>' + t('Criterion') + '</th>' +
             APPROACHES.map(function (a) { return '<th class="num">' + e(FV.Enum.ValuationApproach.short(a)) + '</th>'; }).join('') + '</tr></thead><tbody>';
         criteria.forEach(function (criterion, i) {
@@ -1224,6 +1259,7 @@
             '<div class="final-hint"><span>' + t('Reconciled value') + ': <strong data-reconciled>—</strong></span>' +
             '<button class="btn btn-sm" type="button" data-use-reconciled>' + FV.icon('check', 14) + ' ' + t('Use it (rounded to thousands)') + '</button></div></div>';
         h += card('approaches', 5, ap);
+        }
 
         /* 6. Report */
         var rp = '<div class="form-grid prep-grid">' +
@@ -1235,8 +1271,10 @@
         rp += '</div></details><h3 class="sub-title">' + t('Appendices') + '</h3><div class="check-grid">';
         [['company_documents', __('Company documents (:count)', { count: companyDocuments.length })], ['include_macro', __('Macroeconomic section')], ['include_methodology', __('Description of the approaches and methods')]].forEach(function (x) {
             var on = FV.old(x[0], values[x[0]]);
+            // No company document uploaded: the box says so (ticked, it adds nothing).
+            var none = x[0] === 'company_documents' && !companyDocuments.length ? ' <small class="faint">— ' + t('none uploaded in Settings') + '</small>' : '';
             rp += '<label class="check"><input type="checkbox" name="' + x[0] + '" value="1"' + (on && on !== '0' ? ' checked' : '') + '>' +
-                '<span class="check-box">' + FV.icon('check', 14) + '</span><span>' + e(x[1]) + '</span></label>';
+                '<span class="check-box">' + FV.icon('check', 14) + '</span><span>' + e(x[1]) + none + '</span></label>';
         });
         rp += '</div><h3 class="sub-title">' + t('Readiness') + '</h3><ul class="check-list-sys report-checklist">';
         checklist.forEach(function (c) {

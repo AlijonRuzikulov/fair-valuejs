@@ -536,10 +536,12 @@ FV.initPage = function () {
         reconciled += w * amount;
       });
       if (reconciledOut) reconciledOut.textContent = reconciled > 0 ? numberText(Math.round(reconciled)) : '—';
+      // Nothing reconciled yet (no scores or no values): nothing to put in the field.
+      if (use) use.disabled = !(reconciled > 0);
     };
+    var use = form && $('[data-use-reconciled]', form);
     table.addEventListener('input', update);
     update();
-    var use = form && $('[data-use-reconciled]', form);
     if (use) use.addEventListener('click', function () {
       if (reconciled > 0) form.elements.market_value.value = numberText(Math.round(reconciled / 1000) * 1000);
     });
