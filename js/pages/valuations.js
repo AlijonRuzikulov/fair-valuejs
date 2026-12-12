@@ -403,29 +403,14 @@
             '</div></fieldset></details>';
     }
 
-    /* objects/_portal-docs */
+    /*
+     * objects/_portal-docs: the card of the documents, as on the real estate page
+     * (FV.ObjectPages.documents); for an object not saved yet the files wait in
+     * the page and are kept when it is saved (FV.NewDocuments).
+     */
     function portalDocs(mod, item) {
-        var K = FV.DocumentKind;
-        var slots = K.portalSlotsFor(mod.alias).slice();
-        var byKind = {};
-        if (item.id) {
-            FV.sortBy(FV.Obj.attachments(mod.table, item), 'id').forEach(function (a) { var k = FV.Attachment.kind(a); (byKind[k] = byKind[k] || []).push(a); });
-        }
-        Object.keys(byKind).forEach(function (k) { if (slots.indexOf(k) < 0) slots.push(k); });
-        var canDelete = FV.can('delete-records');
-        return '<h3 class="portal-docs-title" id="documents">' + e(mod.portalDocumentsTitle()) + '</h3><div class="portal-docs">' +
-            slots.map(function (kind) {
-                var files = byKind[kind] || [];
-                var label = K.portalLabel(kind);
-                return '<div class="field portal-doc"><span class="portal-doc-label">' + e(label) + '</span>' +
-                    '<label class="portal-drop" data-portal-drop><input type="file" name="documents[' + kind + '][]" multiple accept="' + (kind === 'photo' ? 'image/*' : ACCEPT) + '" data-portal-drop-input aria-label="' + e(label) + '">' +
-                    '<span data-portal-drop-text>' + t('Click here to upload the file!') + '</span></label>' +
-                    FV.errorP('documents.' + kind + '.*') +
-                    (files.length ? '<ul class="portal-doc-files">' + files.map(function (f) {
-                        return '<li><a href="' + FV.route('admin.attachments.show', f.id) + '" target="_blank" data-attachment-link="' + f.id + '">' + e(f.name) + '</a> <small>' + e(F.bytes(f.size)) + '</small>' +
-                            (canDelete ? ' <button class="btn btn-sm btn-icon btn-ghost btn-danger" type="submit" form="delete-file-' + f.id + '" title="' + t('Delete') + '" aria-label="' + t('Delete') + ': ' + e(f.name) + '">' + FV.icon('trash-2', 14) + '</button>' : '') + '</li>';
-                    }).join('') + '</ul>' : '') + '</div>';
-            }).join('') + '</div>';
+        return '<div class="portal-card-body portal-folds"><details class="portal-fold" id="documents" open><summary>' + e(mod.portalDocumentsTitle()) + '</summary>' +
+            '<div class="portal-body portal-cards-flat">' + (item.id ? O.documents(mod.table, item) : FV.NewDocuments.html(mod.table)) + '</div></details></div>';
     }
 
     /* ------------------------------------------------------------------ */
@@ -453,7 +438,6 @@
             if (status !== 'completed' && status !== 'cancelled') reasons.push(['cancelled', FV.__('Reject'), 'reply', 'btn-fill-danger']);
             if (status === 'completed' && FV.can('approve-valuations')) reasons.push(['reopened', FV.__('Revaluate'), 'refresh-cw', 'btn-warning']);
         }
-        var deletable = exists && FV.can('delete-records') ? FV.Obj.attachments(mod.table, item) : [];
 
         var html = '<div class="portal">';
         if (FV.errors.any()) html += '<div class="toast toast-error" role="alert">' + FV.icon('triangle-alert', 18) + ' ' + t('Please correct the highlighted fields.') + '</div>';
@@ -461,12 +445,9 @@
             (exists ? FV.route(mod.routeName('update'), item.id) : FV.route(mod.routeName('store'))) + '">' + (exists ? X.method('PUT') : '') +
             '<fieldset class="portal-fields"' + dis(canEdit) + '>' + P.top(item, c) + '</fieldset>' +
             (P.middle ? P.middle(item, c) : '') +
-            '<fieldset class="portal-fields"' + dis(canEdit) + '>' + portalDocs(mod, item) + '</fieldset>' +
             (P.more ? P.more(item, c) : '') + '</form>';
         if (exists && P.forms) html += P.forms(item);
-        deletable.forEach(function (f) {
-            html += '<form method="post" action="' + FV.route('admin.attachments.destroy', f.id) + '" id="delete-file-' + f.id + '" data-confirm="' + t('Delete this file?') + '" hidden>' + X.method('DELETE') + '</form>';
-        });
+        html += portalDocs(mod, item);
         html += '<div class="portal-card-body portal-card-end">';
         if (exists) {
             html += '<div class="portal-files pdf-buttons">' +
@@ -848,10 +829,14 @@
             return mod.usesPortal() ? portal(mod, item) : form(mod, item);
         });
         FV.on('POST', mod.routeName('store'), function (p, input) {
+            // The files chosen in the card of the documents of the new object: checked with the fields.
+            var files = mod.usesPortal() ? FV.NewDocuments.files() : null;
+            if (files) input.documents = files;
             var data = validated(mod, input, null);
             var item = persist(mod, null, data);
+            FV.NewDocuments.clear();
             return keepDocuments(mod, item, data).then(function () {
-                return FV.redirect(FV.route(mod.routeName('show'), item.id)).with('status', FV.__('Saved.'));
+                return FV.redirect(FV.route(mod.routeName('show'), item.id) + (files ? '#documents' : '')).with('status', FV.__('Saved.'));
             });
         });
         FV.on('GET', mod.routeName('edit'), function (p) {
