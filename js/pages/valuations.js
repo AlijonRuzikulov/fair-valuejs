@@ -410,7 +410,7 @@
      */
     function portalDocs(mod, item) {
         return '<div class="portal-card-body portal-folds"><details class="portal-fold" id="documents" open><summary>' + e(mod.portalDocumentsTitle()) + '</summary>' +
-            '<div class="portal-body portal-cards-flat">' + (item.id ? O.documents(mod.table, item) : FV.NewDocuments.html(mod.table)) + '</div></details></div>';
+            '<div class="portal-body portal-cards-flat">' + (item.id ? O.documents(mod.table, item, { portal: true }) : FV.NewDocuments.html(mod.table, { portal: true })) + '</div></details></div>';
     }
 
     /* ------------------------------------------------------------------ */

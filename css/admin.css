@@ -1726,3 +1726,7 @@ a.prep-gap:hover { text-decoration: underline; }
 .prep-steps li.is-skipped { opacity: .55; }
 .prep-steps li.is-skipped .prep-num { background: transparent; }
 .btn[data-use-reconciled]:disabled { opacity: .5; cursor: not-allowed; }
+
+/* The card of the documents inside a fold of the portal: the fold is its title, the "missing" badge sits on top. */
+.doc-portal-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.doc-portal-status > .badge { margin-left: auto; flex: none; }

@@ -457,7 +457,7 @@
         // A new object: its files can be chosen before the fields above are filled; they are saved with it (Save below).
         html += '<div class="portal-card-body portal-folds">' +
             '<details class="portal-fold" id="documents-section"' + (exists ? '' : ' open') + '><summary>' + t('Documents submitted for the valuation of the real estate') + '</summary>' +
-            '<div class="portal-body portal-cards-flat">' + (exists ? O.documents(TABLE, item) : FV.NewDocuments.html(TABLE)) + '</div></details>';
+            '<div class="portal-body portal-cards-flat">' + (exists ? O.documents(TABLE, item, { portal: true }) : FV.NewDocuments.html(TABLE, { portal: true })) + '</div></details>';
 
         ['comparative', 'income'].forEach(function (approach) {
             var value = exists ? item['value_' + approach] : null;

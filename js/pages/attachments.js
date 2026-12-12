@@ -64,10 +64,11 @@
             }[type] || ['passport', 'photo'];
         },
         guess: function (name, isImage) {
+            // The technical passport first: "texpasport" also holds "pasport".
+            if (/tex.?pas|тех.?пас|texnik|техник/iu.test(name)) return 'technical_passport';
             if (/pasport|passport|паспорт|id.?card|id.?karta/iu.test(name)) return 'passport';
             if (/ariza|ариза|zayavlen|заявлен/iu.test(name)) return 'application';
             if (/kadastr|кадастр|ko.?chirma|кўчирма|выписк|guvohnoma|гувоҳнома/iu.test(name)) return 'cadastral';
-            if (/tex.?pas|тех.?пас|texnik|техник/iu.test(name)) return 'technical_passport';
             if (/shartnoma|шартнома|dogovor|договор|contract/iu.test(name)) return 'contract';
             if (/ijro|ижро|исполнит/iu.test(name)) return 'writ';
             if (/qaror|қарор|карор|решени|постановлени/iu.test(name)) return 'decision';
@@ -152,22 +153,43 @@
     /* objects/_documents                                                  */
     /* ------------------------------------------------------------------ */
 
-    FV.ObjectPages.documents = function (table, owner) {
+    /*
+     * The places of the documents and the ones that are required. On the page
+     * of the valuation portal (opts.portal) only what the portal asks for: for
+     * movable property and vehicles the passport, act, decision and writ of
+     * the enforcement bureau (DocumentKind::portalSlotsFor), not a technical
+     * passport or photos; a file of another kind adds its own place.
+     */
+    function placesOf(table, owner, kinds, portal) {
         var type = FV.MORPH[table];
-        var slots = K.slotsForObject(table, owner);
-        var required = K.requiredFor(type);
+        var base = portal ? (type === 'real_estate' ? K.slotsForObject(table, owner) : K.portalSlotsFor(type)).slice()
+            : K.slotsForObject(table, owner);
+        var slots = base.slice();
+        if (portal) K.cases.forEach(function (k) { if (kinds.indexOf(k) >= 0 && slots.indexOf(k) < 0) slots.push(k); });
+        var required = K.requiredFor(type).filter(function (k) { return base.indexOf(k) >= 0; });
+        return { slots: slots, required: required };
+    }
+    /** "Missing" or "all here": in the head of the card, or on top of it when the fold above already names it. */
+    function statusBadge(missing) {
+        return missing.length
+            ? '<span class="badge badge-warning" title="' + e(missing.map(K.label).join(', ')) + '">' + t('Missing: :count', { count: missing.length }) + '</span>'
+            : '<span class="badge badge-success">' + FV.icon('check', 12) + ' ' + t('All the documents are here') + '</span>';
+    }
+
+    FV.ObjectPages.documents = function (table, owner, opts) {
+        var portal = !!(opts && opts.portal), type = FV.MORPH[table];
         var files = FV.Obj.attachments(table, owner).slice().sort(function (a, b) { return a.id - b.id; });
+        var places = placesOf(table, owner, files.map(A.kind), portal);
+        var slots = places.slots, required = places.required;
         var byKind = {};
         files.forEach(function (f) { var k = slots.indexOf(A.kind(f)) >= 0 ? A.kind(f) : 'other'; (byKind[k] = byKind[k] || []).push(f); });
         var missing = required.filter(function (k) { return !byKind[k]; });
         var canChange = FV.can('edit-valuation', owner);
         var kindOptions = K.options(slots);
 
-        var actions = missing.length
-            ? '<span class="badge badge-warning" title="' + e(missing.map(K.label).join(', ')) + '">' + t('Missing: :count', { count: missing.length }) + '</span>'
-            : '<span class="badge badge-success">' + FV.icon('check', 12) + ' ' + t('All the documents are here') + '</span>';
+        var actions = statusBadge(missing);
 
-        var html = '';
+        var html = portal ? '<div class="doc-portal-status">' + actions + '</div>' : '';
         if (canChange) {
             html += '<form method="post" action="' + FV.route('admin.attachments.store') + '" enctype="multipart/form-data" data-upload>' +
                 X.hidden('type', type) + X.hidden('id', owner.id) +
@@ -218,7 +240,8 @@
             return s + '</section>';
         }).join('') + '</div>';
 
-        return X.card({ title: FV.__('Documents for the valuation'), icon: 'folder-open', actions: actions }, html);
+        // In a fold of the portal the fold is the title: no second one.
+        return portal ? X.card({}, html) : X.card({ title: FV.__('Documents for the valuation'), icon: 'folder-open', actions: actions }, html);
     };
 
     /* ------------------------------------------------------------------ */
@@ -259,17 +282,20 @@
                 (picked[k] = picked[k] || []).push(f);
             });
         },
-        html: function (table) { return '<div data-new-documents="' + table + '">' + N.card(table) + '</div>'; },
-        card: function (table) {
-            var type = FV.MORPH[table];
-            var slots = K.slotsFor(type), required = K.requiredFor(type);
+        html: function (table, opts) {
+            return '<div data-new-documents="' + table + '"' + (opts && opts.portal ? ' data-portal' : '') + '>' + N.card(table, opts) + '</div>';
+        },
+        card: function (table, opts) {
+            var portal = !!(opts && opts.portal);
+            var kinds = Object.keys(picked).filter(function (k) { return picked[k].length; });
+            var places = placesOf(table, {}, kinds, portal);
+            var slots = places.slots, required = places.required;
             Object.keys(picked).forEach(function (k) { if (slots.indexOf(k) < 0 && picked[k].length) { (picked.other = picked.other || []).push.apply(picked.other, picked[k]); delete picked[k]; } });
             var missing = required.filter(function (k) { return !(picked[k] || []).length; });
             var kindOptions = K.options(slots);
-            var actions = missing.length
-                ? '<span class="badge badge-warning" title="' + e(missing.map(K.label).join(', ')) + '">' + t('Missing: :count', { count: missing.length }) + '</span>'
-                : '<span class="badge badge-success">' + FV.icon('check', 12) + ' ' + t('All the documents are here') + '</span>';
-            var html = '<p class="field-hint" style="margin: 0 0 10px">' + t('The files are saved together with the object: choose them now, fill in the fields when you like, then press Save.') + '</p>' +
+            var actions = statusBadge(missing);
+            var hint = '<p class="field-hint" style="margin: 0">' + t('The files are saved together with the object: choose them now, fill in the fields when you like, then press Save.') + '</p>';
+            var html = (portal ? '<div class="doc-portal-status">' + hint + actions + '</div>' : hint.replace('margin: 0', 'margin: 0 0 10px')) +
                 '<label class="dropzone dropzone-sm" data-dropzone data-new-drop>' + FV.icon('upload', 20) +
                 '<span><strong>' + t('Choose files') + '</strong> ' + t('or drag them here') + ' — ' + t('the kind is told by the file name and can be changed') + '</span>' +
                 '<input type="file" multiple accept="' + ACCEPT + '" data-new-pick></label>';
@@ -296,14 +322,14 @@
                 }).join('') + '</div>';
                 return s + '</section>';
             }).join('') + '</div>';
-            return X.card({ title: FV.__('Documents for the valuation'), icon: 'folder-open', actions: actions }, html);
+            return portal ? X.card({}, html) : X.card({ title: FV.__('Documents for the valuation'), icon: 'folder-open', actions: actions }, html);
         }
     };
 
     // The card answers by itself (it is not a form): choosing, dropping, moving to another kind, taking away.
     function redraw(box) {
         var open = box.closest('details');
-        box.innerHTML = N.card(box.getAttribute('data-new-documents'));
+        box.innerHTML = N.card(box.getAttribute('data-new-documents'), { portal: box.hasAttribute('data-portal') });
         if (open) open.open = true;
     }
     function at(spec) { var p = String(spec).split(':'); return { kind: p[0], i: Number(p[1]) }; }
